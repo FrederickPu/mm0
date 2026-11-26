@@ -100,17 +100,22 @@ Built so far (all in `mm0-lean4/`, no dependencies, mainlinable):
 ### L2s: Sanity check of the initial model, in Lean
 Before any proof is lowered, check in Lean that the MM0 environment we lower into is sound and
 means what con-leche means.
-- [ ] Assuming con-leche's `SetTheory V` instance, build a `MM0.Model` of that environment (the
-      set.mm axioms with `ax-groth`, and the semantic library's definitions and axioms, as the
-      parser produces them) and prove `Model.Of`, as `MM0Examples/SetModel.lean` does for
-      `set.mm0`. With `MM0.Env.Proof'.sound`, everything derivable in it is true in every
-      `SetTheory`, so it is consistent relative to con-leche's own assumption.
-- [ ] The model reads each MM0 operator as con-leche's Lean operator (`pt`, `graph`, `piSet`,
-      `app`, `univ`, `typeU`, `piV`, `lamV`, the fixpoint constructions), and the proof of
-      `Model.Of` shows that the MM0 definitions agree with con-leche's (`DefValid`). So the
-      lowered proofs talk about con-leche's semantics, not lookalikes.
-- [ ] Repeat for each extension: the statement layer (L5) and any hand-ported parts (L4) are
-      added to the environment only together with their case of `Model.Of`.
+The only axioms are set theory's (set.mm's ZFC and `ax-groth`). Everything else added to the
+environment is a definition (the semantic library, the statement layer) or a theorem with an
+MM0 proof (the hand-ported parts), so soundness is checked once, for the axioms.
+- [ ] Soundness: assuming con-leche's `SetTheory V` instance, build a `MM0.Model` of the
+      environment as the parser produces it and prove `Model.Of`, as
+      `MM0Examples/SetModel.lean` does for `set.mm0`. With `MM0.Env.Proof'.sound`, everything
+      derivable is true in every `SetTheory`, so it is consistent relative to con-leche's own
+      assumption.
+- [ ] Fidelity: the model reads each MM0 operator as con-leche's Lean operator (`pt`, `graph`,
+      `piSet`, `app`, `univ`, `typeU`, `piV`, `lamV`, the fixpoint constructions, and in L5 the
+      statement layer's `Expr`, `Decl`, `Checks`). A definition's case of `Model.Of`
+      (`DefValid`) is then the statement that the MM0 definition means what con-leche's does,
+      so the lowered proofs talk about con-leche's semantics, not lookalikes.
+- [ ] The backlog's generic lemma (interpreting a new definition by its body preserves
+      `Model.Of`) makes adding definitions mechanical: soundness is untouched, and only each
+      definition's fidelity statement needs proving.
 
 ### L3: The compiler, core fragment
 - [ ] λ, Π, application, `let`, sorts and levels (monomorphized), definitional unfolding, β, η,
