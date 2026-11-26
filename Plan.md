@@ -137,12 +137,13 @@ than repeated proofs. It is the MM0 counterpart of con-leche's term-to-set bridg
   the polymorphic constant's meaning, so monomorphization is justified by one lemma, not per
   instance;
 - the generic recursor theorem (L2) and its instantiation API.
-The compiler targets this API; each lowered proof step cites one bridge lemma. Whatever a
-second lowered proof would repeat goes into the bridge instead.
+The compiler targets this API; each lowered proof step cites one bridge lemma. What lowered
+proofs would repeat at scale goes into the bridge instead.
 
-**Principle for the whole project:** when the same argument shows up a second time, generalize
-it into an API (a parameterized MM0 theorem, a Lean lemma, a compiler routine) and reuse it,
-instead of re-proving it per instance.
+**Principle for the whole project:** when an argument keeps recurring, or clearly will at scale
+(per inductive, per kernel construct, per instance), generalize it into an API (a parameterized
+MM0 theorem, a Lean lemma, a compiler routine) and reuse it. A little duplication is fine;
+generalize once the pattern is real.
 
 ### L2s: Sanity check of the initial model, in Lean
 Before any proof is lowered, check in Lean that the MM0 environment we lower into is sound and
