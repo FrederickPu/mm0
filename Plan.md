@@ -140,10 +140,19 @@ than repeated proofs. It is the MM0 counterpart of con-leche's term-to-set bridg
 The compiler targets this API; each lowered proof step cites one bridge lemma. What lowered
 proofs would repeat at scale goes into the bridge instead.
 
-**Principle for the whole project:** when an argument keeps recurring, or clearly will at scale
-(per inductive, per kernel construct, per instance), generalize it into an API (a parameterized
-MM0 theorem, a Lean lemma, a compiler routine) and reuse it. A little duplication is fine;
-generalize once the pattern is real.
+**Principle: lowering level or MM0 API.** Lowering is a program, so repeating an argument per
+instance costs no effort; the question is where each generic argument lives.
+- **In the compiler**: it emits a proof per instance. Cheap to write (ordinary programming,
+  untrusted, checked by MM0), but the output and the checking time grow.
+- **In the MM0 API**: one hand-proved parameterized theorem, instantiated by the compiler.
+  Smaller output and faster checking, but laborious to prove, and MM0 parameterizes only over
+  expressions, so a generic argument must be stated over data encoded in set theory (like an
+  `IndSpec`).
+- Choose the API when it substantially cuts output size or checking time and states cleanly
+  (the recursor theorem: large per instance, 179 inductives, natural over `IndSpec`). Leave it
+  to the compiler otherwise (per-arity congruences, per-definition unfolding). Monomorphization
+  can go either way: one level-instantiation lemma if it states cleanly, otherwise re-emitted
+  instances.
 
 ### L2s: Sanity check of the initial model, in Lean
 Before any proof is lowered, check in Lean that the MM0 environment we lower into is sound and
