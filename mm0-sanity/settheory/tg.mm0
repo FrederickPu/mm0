@@ -1,0 +1,52 @@
+-- Tarski–Grothendieck set theory: the trusted foundation of Plan.md.
+--
+-- ZFC (examples/set.mm0) plus one axiom: every set is a member of a
+-- Grothendieck universe. This is set.mm's `ax-groth`, stated with
+-- con-leche's definition of a Grothendieck universe
+-- (`ConLeche.IsTGUniverse` in ConLeche/SetTheory/Core.lean), clause by
+-- clause. It gives con-leche's omega-chain of universes, and a universe
+-- above it.
+--
+-- Everything below `import` is a definition except `ax_groth`.
+
+import "../../examples/set.mm0";
+
+--| `a C_ b`: every member of `a` is a member of `b`.
+def sss (a b: set) {.z: set}: wff = $ A. z (z es. a -> z es. b) $;
+infixl sss: $C_$ prec 50;
+
+--| `x` is the singleton `{a}`.
+def wsng (a x: set) {.w: set}: wff = $ A. w (w es. x <-> w =s a) $;
+
+--| `x` is the unordered pair `{a, b}`.
+def wupr (a b x: set) {.w: set}: wff = $ A. w (w es. x <-> (w =s a \/ w =s b)) $;
+
+--| `p` is the Kuratowski ordered pair `<a, b> = {{a}, {a, b}}`.
+def wkp (a b p: set) {.z: set}: wff =
+  $ A. z (z es. p <-> (wsng a z \/ wupr a b z)) $;
+
+--| `y` and `u` are equinumerous: some set `F` of ordered pairs is a
+--| bijection from `y` onto `u`.
+def weqnt (y u: set) {.F .p .q .z .z2 .w .w2: set}: wff =
+  $ E. F (
+      A. p (p es. F -> E. z E. w (z es. y /\ w es. u /\ wkp z w p)) /\
+      A. z (z es. y -> E. w E. p (p es. F /\ wkp z w p)) /\
+      A. z A. w A. w2 A. p A. q
+        (p es. F -> q es. F -> wkp z w p -> wkp z w2 q -> w =s w2) /\
+      A. z A. z2 A. w A. p A. q
+        (p es. F -> q es. F -> wkp z w p -> wkp z2 w q -> z =s z2) /\
+      A. w (w es. u -> E. z E. p (p es. F /\ wkp z w p))) $;
+
+--| `u` is a Grothendieck universe (con-leche's `IsTGUniverse`):
+--| 1. transitive: members of members are members;
+--| 2. subsets of members are members;
+--| 3. power sets stay inside: some member contains every subset of a member;
+--| 4. inaccessible: a subset of `u` is equinumerous with `u` or a member.
+def wtgu (u: set) {.y .z .p: set}: wff =
+  $ A. y (y es. u -> A. z (z es. y -> z es. u)) /\
+    A. y (y es. u -> A. z (z C_ y -> z es. u)) /\
+    A. y (y es. u -> E. p (p es. u /\ A. z (z C_ y -> z es. p))) /\
+    A. y (y C_ u -> (weqnt y u \/ y es. u)) $;
+
+--| Tarski–Grothendieck: every set is a member of a Grothendieck universe.
+axiom ax_groth {u: set} (a: set): $ E. u (a es. u /\ wtgu u) $;

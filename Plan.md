@@ -76,9 +76,17 @@ Built so far (all in `mm0-lean4/`, no dependencies, mainlinable):
 ## Milestones
 
 ### L0: Set theory in MM0
-- [ ] `ax-groth` (or the weaker ω-chain of universes) on top of `examples/set.mm1`'s ZFC, or
-      import the relevant part of set.mm itself.
-- [ ] The model of `set.mm0` (`MM0Examples/SetModel.lean`) extended to the new axiom.
+- [x] Tarski–Grothendieck chosen over con-leche's exact ω-chain: it is set.mm's standard, and it
+      puts a universe above the chain, so con-leche's `∀ V [SetTheory V]` theorems apply to a set
+      `V` inside MM0 with no compiler special case. Slightly stronger than con-leche's assumption.
+- [x] `mm0-sanity/settheory/tg.mm0`: imports `examples/set.mm0` (ZFC) and adds definitions
+      (subset, Kuratowski pair, equinumerous by a set of pairs, Grothendieck universe as in
+      con-leche's `IsTGUniverse`) and one axiom, `ax_groth`. Accepted by our parser and mm0-rs.
+- [x] Its model (`mm0-sanity/MM0Sanity/TGModel.lean`, `model_of`, standard axioms only): in any
+      `TG` structure (ZFC with every set in a Grothendieck universe). The ZFC part is reused from
+      `SetModel.model_of` through the new generic API `mm0-lean4/MM0/Extend.lean`
+      (`Model.Of.transfer`: models agreeing on an environment's terms; `Model.Of.append`: add the
+      new declarations). Only the 6 definitions and `ax_groth` are checked.
 
 ### L1: Export and census
 - [x] Export the Fragment's `model_exists` and `no_false_constant` with their dependencies

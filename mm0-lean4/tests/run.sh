@@ -58,6 +58,11 @@ if ! mm0lean lean mm0-sanity/T/lean.mm0 T | cmp -s - mm0-sanity/MM0Sanity/T.lean
   echo "  mm0-lean lean mm0-sanity/T/lean.mm0 T > mm0-sanity/MM0Sanity/T.lean"
   gen_ok=0
 fi
+if ! mm0lean lean mm0-sanity/settheory/tg.mm0 tgEnv | cmp -s - mm0-sanity/MM0Sanity/TGEnv.lean; then
+  echo "FAIL mm0-sanity/MM0Sanity/TGEnv.lean is out of date: regenerate with"
+  echo "  mm0-lean lean mm0-sanity/settheory/tg.mm0 tgEnv > mm0-sanity/MM0Sanity/TGEnv.lean"
+  gen_ok=0
+fi
 [ $gen_ok = 1 ] || exit 1
 echo "generated files: ok"
 
