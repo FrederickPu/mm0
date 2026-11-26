@@ -131,6 +131,44 @@ MM0 proof (the hand-ported parts), so soundness is checked once, for the axioms.
       `Model.Of`) makes adding definitions mechanical: soundness is untouched, and only each
       definition's fidelity statement needs proving.
 
+### How Lean terms are interpreted
+
+The compiler follows con-leche's own interpretation:
+- **Functions are graphs.** `fun (x : A) => b` denotes `{(a, ⟦b⟧(x := a)) | a ∈ ⟦A⟧}` (`graph`,
+  `lamV`); `(x : A) → B x` denotes `piSet ⟦A⟧ (fun a => ⟦B⟧(a))`; `f a` denotes
+  `app ⟦f⟧ ⟦a⟧`. β and η are the `SetLib` laws `app (graph F A) a = F a` and
+  `graph (fun x => app f x) A = f`.
+- **Proofs are the point.** Every proof, and every function returning proofs, denotes `pt`
+  (proof irrelevance, `lamV`'s proposition regime). A theorem's work is showing its statement's
+  denotation is nonempty, so lowering a proof never builds a large set.
+- **Inductive types are least fixpoints, recursors are recursion on them.** A recursive function
+  (in the kernel, a recursor application) denotes the set-theoretic function defined by
+  recursion on the fixpoint set (con-leche's `IndRec`); ι-reduction is a lemma about it.
+- **Well-founded recursion** reduces to `Acc.rec`: `Acc` is a proposition, so its proofs are
+  `pt`, and the recursor is well-founded recursion in set theory. No separate mechanism.
+- **Universes** are fixed by monomorphization, so a large function (`Type → Type`) lands in a
+  definite `typeU (n + 1)`.
+- **Computation costs proof steps.** Proofs that compute (`decide`, `rfl` needing unfolding)
+  turn each unfolding into an MM0 equality. Rewrite those proofs when they are large.
+
+### Compiler output and modularization
+
+Almost nothing compiled goes into the trusted `.mm0`: it holds set theory, the semantic
+library, the statement layer and the final theorem. Every compiled con-leche lemma is a local
+theorem of the proof file. So modularization is about the proof side:
+- **One proof module per Lean module.** The compiler follows Lean's module graph
+  (`Fragment.Syntax`, `Fragment.Rules`, `Fragment.Sound`, …, and the core modules they use).
+  Each module's definitions and lemmas go in one module, which imports its dependencies; a top
+  module proves the final theorem.
+- **Emit `.mmb` directly**, one per module: compact, and it keeps the sharing (`Save`/`Ref`)
+  that the census shows is essential (1.46M shared nodes, 110M as trees). An unverified linker
+  joins them into one `.mmb` (mm0-c reads a single file; term and theorem ids are renumbered).
+- **Monomorphized instances** go in the module that first needs them, or a shared instances
+  module, so modules never duplicate them.
+- **Checking**: each module's `.mmb` during development; the linked `.mmb` against the trusted
+  `.mm0` with mm0-c and with `mm0-lean verify` (compiled code, not the kernel). If `verify` is too
+  slow on heavily shared terms, that is when the backlog's streaming checker is needed.
+
 ### L3: The compiler, core fragment
 - [ ] λ, Π, application, `let`, sorts and levels (monomorphized), definitional unfolding, β, η,
       proof irrelevance. Interpretation of a constant as an MM0 definition, and a set.mm proof
