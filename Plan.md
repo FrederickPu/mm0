@@ -108,8 +108,41 @@ Built so far (all in `mm0-lean4/`, no dependencies, mainlinable):
 ### L2: The semantic library
 - [ ] con-leche's operators and laws as MM0 definitions and theorems over set.mm: truth values,
       `pt`, graphs, `piSet`, `app`, the universe chain, `typeU`, `piV`/`lamV`.
-- [ ] Least fixpoints and the inductive constructions the census asks for (`LfpSet`, `IndSem`,
-      `IndRec` in the Fragment), with recursors and ι-rules as lemmas.
+- [ ] Inductive types, **once, generically**: an inductive declaration's specification
+      (parameters, indices, constructors and their argument types) as data in MM0, like
+      con-leche's `IndSpec`, and one theorem over set.mm: for every valid specification, the
+      least-fixpoint set, its constructors and its recursor satisfy the recursor's typing rule
+      and the ι-equations. This is the MM0 counterpart of con-leche's uniform fixpoint route
+      (`LfpSet`, `IndSem`, `IndRec`). It covers what the census found: indexed families,
+      reflexive types (the rule inductives, `Acc`), and mutual blocks (the 5-way rule block).
+      Per inductive, the compiler then emits only the specification, a proof that it is valid
+      (positivity, universe constraints) and an instance of the theorem.
+      Everything about recursive functions rests on this: in the kernel they are recursor
+      applications (also `brecOn`/`below`, and `WellFounded.fix` via `Acc.rec`), proofs about
+      them are recursors with a `Prop` motive (the induction principle on the fixpoint set), and
+      computing with them is ι-reduction (the ι-lemma). This includes con-leche's type checker
+      in L6.
+
+### The term bridge: a hand-proved MM0 core
+
+A library proved by hand in MM0 (`.mm1`, checked as `.mmb`) between Lean's kernel terms and their
+set-theoretic meaning, so that the compiler's output is a thin layer of instantiations rather
+than repeated proofs. It is the MM0 counterpart of con-leche's term-to-set bridge
+(`ConLeche/Semantics/`, the Fragment's `Interp`). Expected contents:
+- one lemma per kernel construct: the meaning of a variable, sort, constant at given levels,
+  application, λ, Π, `let`, projection, literal;
+- conversion as set equality: β, η, ζ, δ (unfolding a constant), ι (from the generic recursor
+  theorem), proof irrelevance, and congruence lemmas for each construct;
+- universe-level instantiation: interpreting a monomorphized instance agrees with instantiating
+  the polymorphic constant's meaning, so monomorphization is justified by one lemma, not per
+  instance;
+- the generic recursor theorem (L2) and its instantiation API.
+The compiler targets this API; each lowered proof step cites one bridge lemma. Whatever a
+second lowered proof would repeat goes into the bridge instead.
+
+**Principle for the whole project:** when the same argument shows up a second time, generalize
+it into an API (a parameterized MM0 theorem, a Lean lemma, a compiler routine) and reuse it,
+instead of re-proving it per instance.
 
 ### L2s: Sanity check of the initial model, in Lean
 Before any proof is lowered, check in Lean that the MM0 environment we lower into is sound and
