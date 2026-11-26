@@ -81,13 +81,27 @@ Built so far (all in `mm0-lean4/`, no dependencies, mainlinable):
 - [ ] The model of `set.mm0` (`MM0Examples/SetModel.lean`) extended to the new axiom.
 
 ### L1: Export and census
-- [ ] Export the Fragment (`con-leche/whitepaper/Fragment/`, self-contained, ~35k lines, its own
-      `model_exists`) with `lean4export`, together with the Lean core declarations it depends on.
-- [ ] Census of the exported terms: which inductives (and which are nested or mutual), recursors,
-      structures and projections, universe polymorphism, type classes, `Nat`/`String` literals,
-      well-founded recursion, `decide`/kernel reduction, `Quot`, `propext`, `Classical.choice`,
-      and the size of the terms (tactic output from `simp`, `omega`). This decides the compiler's
-      subset and the list of parts to port by hand or rewrite.
+- [x] Export the Fragment's `model_exists` and `no_false_constant` with their dependencies
+      (`lake env leanexport`, 80 MB, 9 s); census tool `mm0-sanity/Census.lean`, report in
+      `mm0-sanity/census/`.
+- [x] Census results:
+      - 6,656 declarations: 2,388 in `Fragment.*`, 4,268 from Lean core (mostly `List`, `Nat`,
+        `Eq` lemmas). 3,753 are universe-polymorphic, almost all from core.
+      - Axioms: only `propext`, `Classical.choice`, `Quot.sound` (and the `Quot` primitives).
+      - 179 inductive types: 31 recursive, 25 indexed, 12 reflexive (`Acc`, the rules, `BT`), one
+        mutual block of the Fragment's own (`Red`/`DefEq`/`DefEqLams`/`DefEqIn`/`Infer`, 5-way,
+        indexed, reflexive, plus their `.below`), and one nested type (`Lean.Syntax`, from core,
+        none in the Fragment's own code).
+      - Present: well-founded recursion (`WellFounded.fix`, `Acc.rec`), `decide`, `omega`
+        (`Lean.Omega`), 434 projection nodes, 3,255 `let` nodes, 59 `Nat` and 150 `String`
+        literals.
+      - Size: 1.46M expression nodes shared, **110M as trees**; the largest single values are
+        `omega`/`simp`-generated `_proof_` helpers of up to 3.5M tree nodes.
+- [ ] Consequences: the compiler must keep sharing all the way into the `.mmb` (`Save`/`Ref`),
+      and checking it in Lean needs the backlog's streaming checker. Candidates to rewrite first:
+      the largest `omega`/`simp` proofs. Lean core is two thirds of the declarations: decide per
+      family whether to compile, replace, or port it by hand. The hard inductive is the mutual
+      rule block, not nesting.
 - [ ] Monomorphization pass: list every polymorphic constant and type class that is used, and the
       instances needed.
 
