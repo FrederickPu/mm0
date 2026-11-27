@@ -1,0 +1,63 @@
+import "recursors.mm1";
+
+-- The term bridge (Plan.md): what lowered Lean terms are made of.
+--
+-- A Lean term of type `V` lowers to a class: a variable `x` to `cv x`, the
+-- `SetTheory` operations to the class-argument operations below. `Mem s t`
+-- lowers to `S ee. T` and `@Eq V s t` to `S == T`. Each definition here gets
+-- its congruence lemmas from `derive-eq` (`@_`), which is what the compiler
+-- uses to rewrite under `Eq.rec` motives, `congrArg` and instantiation.
+
+theorem elseqd (h1: $ G -> a = b $) (h2: $ G -> c = d $): $ G -> (a es. c <-> b es. d) $ =
+'(bitrd (syl elseq1 h1) (syl elseq2 h2));
+theorem elseq1d (h: $ G -> a = b $): $ G -> (a es. c <-> b es. c) $ = '(syl elseq1 h);
+theorem elseq2d (h: $ G -> a = b $): $ G -> (c es. a <-> c es. b) $ = '(syl elseq2 h);
+do (apply (register-eqd 'wel) '(elseqd elseq1d elseq2d));
+theorem cveqd (h: $ G -> a = b $): $ G -> cv a == cv b $ = '(syl cveq h);
+do (apply (register-eqd 'cv) '(cveqd));
+do ((derive-eq) 'wcel);
+
+--| `upair` on classes.
+@_ local def upc (A B: set) {.x: nat}: set = $ {x | cv x == A \/ cv x == B} $;
+--| `sUnion` on classes.
+@_ local def unc (A: set) {.y .z: nat}: set = $ {y | E. z (y es. z /\ z e. A)} $;
+--| `power` on classes.
+@_ local def pwc (A: set) {.y .z: nat}: set = $ {y | A. z (z es. y -> z e. A)} $;
+
+theorem aneqi (h1: $ a <-> b $) (h2: $ c <-> d $): $ a /\ c <-> b /\ d $ =
+'(bitr (aneq1i h1) (aneq2i h2));
+
+theorem cveqb (a b: nat): $ cv a == cv b <-> a = b $ = '(ibii cvinj cveq);
+--| A set as a class is a member of `B` iff it is an element of `B`.
+theorem cvel (a: nat) (B: set): $ cv a ee. B <-> a e. B $ =
+'(bitr (exeqi @ aneq1i cveqb) @ bitr3 dfsb3 @ !! sbe x eleq1);
+theorem cvelcv (a b: nat): $ cv a ee. cv b <-> a es. b $ = '(bitr cvel elcv);
+
+-- `SetTheory`'s laws, in their lowered form (what `lower` prints for them).
+
+theorem cl_ext {x y z: nat}:
+  $ A. x A. y (A. z (cv z ee. cv x <-> cv z ee. cv y) -> cv x == cv y) $ =
+'(ax_gen @ ax_gen @ syl cveq @ syl ax_ext @ alimi @ bi1i @
+    trud @ bieqd (a1i cvelcv) (a1i cvelcv));
+
+theorem cl_mem_upair {z a b: nat}:
+  $ A. z A. a A. b (cv z ee. upc (cv a) (cv b) <-> cv z == cv a \/ cv z == cv b) $ =
+'(ax_gen @ ax_gen @ ax_gen @ bitr cvel @ !! elabe x @ oreqd (syl eqseq1 cveq) (syl eqseq1 cveq));
+
+theorem cl_mem_sUnion {z x y: nat}:
+  $ A. z A. x (cv z ee. unc (cv x) <-> E. y (cv y ee. cv x /\ cv z ee. cv y)) $ =
+'(ax_gen @ ax_gen @ bitr4
+    (bitr cvel @ bitr (!! elabe u @ exeqd @ aneq1d elseq1) @ exeqi @ bitr (aneq2i elcv) ancomb)
+    (exeqi @ trud @ aneqd (a1i cvelcv) (a1i cvelcv)));
+
+theorem cl_mem_power {z x w: nat}:
+  $ A. z A. x (cv z ee. pwc (cv x) <-> A. w (cv w ee. cv z -> cv w ee. cv x)) $ =
+'(ax_gen @ ax_gen @ bitr4
+    (bitr cvel @ bitr (!! elabe u @ aleqd @ imeq1d elseq2) @ aleqi @ imeq2i elcv)
+    (aleqi @ trud @ imeqd (a1i cvelcv) (a1i cvelcv)));
+
+theorem cl_regularity {x y z: nat}:
+  $ A. x (E. y cv y ee. cv x ->
+      E. y (cv y ee. cv x /\ ~ E. z (cv z ee. cv y /\ cv z ee. cv x))) $ =
+'(ax_gen @ sylbi (exeqi cvelcv) @ sylibr (exeqi @ aneqi cvelcv @ noteqi @ exeqi @ aneqi cvelcv cvelcv)
+    (!! regular y z));
