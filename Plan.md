@@ -139,6 +139,15 @@ Built so far (all in `mm0-lean4/`, no dependencies, mainlinable):
       computing with them is ι-reduction (the ι-lemma). This includes con-leche's type checker
       in L6.
 
+**Where the set-theory library comes from (decided 2026-11-27).** Not from Metamath's
+`set.mm`. Translating it (`mm0-hs from-mm -f`) works and its proofs pass `mm0-lean verify`, but
+its definitions arrive as axioms (87 for a small slice) that would need a bridge onto `tg.mm0`,
+it brings a second vocabulary, and it costs a 52 MB dependency and a GHC 8.6 toolchain.
+con-leche's `SetTheory/Derive` already proves the library from `SetTheory`, in con-leche's own
+vocabulary, and the compiler has to lower such proofs anyway. So the library is the lowering of
+`Derive`, plus the hand-proved MM0 primitives of the term bridge. The trusted base stays
+`tg.mm0`.
+
 ### The term bridge: a hand-proved MM0 core
 
 A library proved by hand in MM0 (`.mm1`, checked as `.mmb`) between Lean's kernel terms and their
