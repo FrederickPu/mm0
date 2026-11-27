@@ -31,3 +31,9 @@ def wtgu (u: nat) {.y .z .p: nat}: wff =
     A. y (y es. u -> E. p (p es. u /\ A. z (z Cs y -> z es. p))) /\
     A. y (y Cs u -> (weqnt y u \/ y es. u)) $;
 axiom ax_groth {u: nat} (a: nat): $ E. u (a es. u /\ wtgu u) $;
+
+--| Hilbert's choice operator.
+term eps {x: nat} (p: wff x): set; prefix eps: $eps.$ prec max;
+axiom ax_eps1 {x y: nat} (p: wff x): $ E. y cv y == eps. x p $;
+axiom ax_eps2 {x: nat} (y: nat) (p: wff x): $ E. x p -> cv y == eps. x p -> [y / x] p $;
+axiom ax_eps3 {x: nat} (p q: wff x): $ A. x (p <-> q) -> eps. x p == eps. x q $;

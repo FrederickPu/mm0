@@ -63,13 +63,15 @@ def tgTerm : TermId → (Nat → Nat) → (Nat → (Nat → Val V) → Val V) �
   | 20, _, S, ρ => .prop (kp mem (S 0 ρ).s (S 1 ρ).s (S 2 ρ).s)
   | 21, _, S, ρ => .prop (eqnt mem (S 0 ρ).s (S 1 ρ).s)
   | 22, _, S, ρ => .prop (tgu mem (S 0 ρ).s)
+  -- eps {x} ph: the members of a set satisfying `ph` (Lean's choice)
+  | 23, ν, S, ρ => .cls fun z => mem z (Classical.epsilon fun a => (S 1 (upd ρ (ν 0) (.set a))).p)
   | _, _, _, _ => .junk
 
-/-- The model: `SetModel.model` below id 17, the new meanings above. None of
-the new terms binds a variable. -/
+/-- The model: `SetModel.model` below id 17, the new meanings above. Of the new
+terms only `eps` binds a variable (its first argument). -/
 def model : Model (Val V) where
   term t := if t < 17 then SetModel.term mem t else tgTerm mem t
-  bnd t := if t < 17 then SetModel.bnd t else fun _ => false
+  bnd t := if t < 17 then SetModel.bnd t else fun k => t == 23 && k == 0
   sorts := SetModel.sorts
   sorts_nonempty := SetModel.sorts_nonempty
   prov v := v.p
@@ -91,11 +93,13 @@ theorem model_frame : (model mem).Frame := by
       (by simpa [SetModel.model, model, ht] using hν) (by simpa [SetModel.model, model, ht] using hS)
     simpa [SetModel.model, model, ht] using this
   · intro ρ c
-    have hS' : ∀ k, ∀ ρ a, S k (upd ρ n a) = S k ρ := fun k => hS k (by simp [model, ht])
+    have hS' : ∀ k, (model mem).bnd t k = false → ∀ ρ a, S k (upd ρ n a) = S k ρ := hS
     simp only [model, ht, if_false]
     match t, ht with
-    | 17, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ => simp only [tgTerm, hS']
-    | t + 23, _ => rfl
+    | 17, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ =>
+      simp only [tgTerm, hS' 0 (by simp [model]), hS' 1 (by simp [model]), hS' 2 (by simp [model])]
+    | 23, _ => simp only [tgTerm, Indep.upd₂ (hS 1 (by simp [model])) (hν 0 (by simp [model]))]
+    | t + 24, _ => rfl
 
 theorem model_agree_ext : (model mem).Agree (tgEnv.drop setEnv.length) := by
   intro t args r o ht k
@@ -161,6 +165,31 @@ theorem valid_ax_groth (hT : TG mem) : (model mem).Valid [(.bound 1), (.reg 1 []
   have hi : Indep (G 1) (η 0) := hS 1 1 [] 0 1 rfl rfl (by simp)
   simp [TGModel.model, SetModel.term, tgTerm, SetModel.bnd, eval_app, eval_var, Indep.upd hi]
   exact hT.groth _
+
+theorem valid_ax_eps1 : (model mem).Valid [(.bound 1), (.bound 1), (.reg 0 [0])] [] (.app 7 [(.var 1), (.app 14 [(.app 15 [(.var 1)]), (.app 23 [(.var 0), (.var 2)])])]) := by
+  intro η G N hI hS hB ρ₀ hgood hH
+  have hi : Indep (G 2) (η 1) := hS 2 0 [0] 1 1 rfl rfl (by simp)
+  have hne : η 0 ≠ η 1 := fun e => by simpa using hI 0 1 1 1 rfl rfl e
+  simp [TGModel.model, SetModel.term, tgTerm, SetModel.bnd, eval_app, eval_var, Indep.upd₂ hi hne]
+  exact ⟨_, fun _ => ⟨id, id⟩⟩
+
+theorem valid_ax_eps2 (hT : TG mem) : (model mem).Valid [(.bound 1), (.reg 1 []), (.reg 0 [0])] [] (.app 0 [(.app 7 [(.var 0), (.var 2)]), (.app 0 [(.app 14 [(.app 15 [(.var 1)]), (.app 23 [(.var 0), (.var 2)])]), (.app 11 [(.var 1), (.var 0), (.var 2)])])]) := by
+  intro η G N hI hS hB ρ₀ hgood hH
+  simp [TGModel.model, SetModel.term, tgTerm, SetModel.bnd, eval_app, eval_var]
+  intro x hx hext
+  have e : ((G 1) ρ₀).s = Classical.epsilon fun x => ((G 2) (upd ρ₀ (η 0) (Val.set x))).p :=
+    hT.ext _ _ fun a => ⟨(hext a).1, (hext a).2⟩
+  rw [e]
+  exact Classical.epsilon_spec (p := fun x => ((G 2) (upd ρ₀ (η 0) (Val.set x))).p) ⟨x, hx⟩
+
+theorem valid_ax_eps3 : (model mem).Valid [(.bound 1), (.reg 0 [0]), (.reg 0 [0])] [] (.app 0 [(.app 6 [(.var 0), (.app 2 [(.var 1), (.var 2)])]), (.app 14 [(.app 23 [(.var 0), (.var 1)]), (.app 23 [(.var 0), (.var 2)])])]) := by
+  intro η G N hI hS hB ρ₀ hgood hH
+  simp [TGModel.model, SetModel.term, tgTerm, SetModel.bnd, eval_app, eval_var]
+  intro h
+  have e : (fun a => ((G 1) (upd ρ₀ (η 0) (Val.set a))).p) = fun a => ((G 2) (upd ρ₀ (η 0) (Val.set a))).p :=
+    funext fun a => propext ⟨(h a).1, (h a).2⟩
+  rw [e]
+  exact fun _ => ⟨id, id⟩
 
 theorem def_sss : (model mem).DefValid 17 [(.reg 1 []), (.reg 1 [])] [1] (.app 6 [(.var 2), (.app 0 [(.app 9 [(.var 2), (.var 0)]), (.app 9 [(.var 2), (.var 1)])])]) := by
   intro ν S η' G' hb hr hd hfresh hind
@@ -234,7 +263,8 @@ theorem model_of (hT : TG mem) : (model mem).Of tgEnv := by
     simp only [tgEnv, setEnv, List.length_cons, List.length_nil, List.drop_succ_cons,
       List.drop_zero, List.forall_mem_cons, List.not_mem_nil, DeclValid, false_imp_iff,
       implies_true, and_true]
-    exact ⟨def_sss, def_wsng, def_wupr, def_wkp, def_weqnt, def_wtgu, valid_ax_groth hT⟩
+    exact ⟨def_sss, def_wsng, def_wupr, def_wkp, def_weqnt, def_wtgu, valid_ax_groth hT, trivial, valid_ax_eps1, valid_ax_eps2 hT,
+      valid_ax_eps3⟩
   rw [tgEnv_split]
   exact hset.append model_agree_ext (fun t a r ds val h => key _ h) (fun a hs r h => key _ h)
 
