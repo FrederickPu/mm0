@@ -158,8 +158,10 @@ vocabulary, and the compiler has to lower such proofs anyway. So the library is 
    `ax_reg`. Along the way: separation, `{a}`, the empty set, `cvinj`. `img` takes a class
    with a bound variable (what a Lean `V -> V` lowers to) and is a set unconditionally. Not
    `univChain`, which is indexed by `Nat`.
-3. [ ] The recursors of the logical inductives (`Eq`, `And`, `Or`, `Exists`, `Iff`, `False`) as
-   MM0 rules. They are not recursive, so no `IndSpec` theorem is needed for them.
+3. [x] The recursors of the logical inductives, `settheory/recursors.mm1`: `False`, `And`, `Or`,
+   `Iff`, `Exists` and `Eq` (at sort `V`) with a `Prop` motive, in Lean's shape under stable
+   names (`Or_rec`, `Eq_rec`, ...) for the compiler to target. Not recursive, so no `IndSpec`
+   theorem. `Eq` at other types waits for their interpretation (L3).
 4. [ ] Lower `Pair`, `Sep`, `Empty`, `Choice`, `Graphs`, `Pt` (and probably `Lfp`, `LfpFam`,
    `Univ`, `Universe`, `Quot`).
 5. [ ] Lean's `Nat` as ω, by hand: induction, the recursion theorem, the ι-equations (the first

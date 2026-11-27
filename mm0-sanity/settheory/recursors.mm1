@@ -1,0 +1,36 @@
+import "fields.mm1";
+
+-- The recursors of Lean's logical inductives, with a `Prop` motive, as MM0
+-- rules in Lean's shape (Plan.md, L2 step 3). The compiler lowers each
+-- `X.rec` / constructor application to the theorem named here. None of these
+-- types is recursive, so no `IndSpec` theorem is involved. `Eq` is at sort
+-- `V` (a set); equality of other Lean types is decided with their
+-- interpretation (L3).
+
+-- `False`
+theorem False_elim (c: wff): $ F. -> c $ = 'efal;
+
+-- `And`
+theorem And_intro (a b: wff): $ a -> b -> a /\ b $ = 'ian;
+theorem And_rec (a b c: wff): $ (a -> b -> c) -> a /\ b -> c $ = '(impd id);
+
+-- `Or`
+theorem Or_inl (a b: wff): $ a -> a \/ b $ = 'orl;
+theorem Or_inr (a b: wff): $ b -> a \/ b $ = 'orr;
+theorem Or_rec (a b c: wff): $ (a -> c) -> (b -> c) -> a \/ b -> c $ = 'eor;
+
+-- `Iff`
+theorem Iff_intro (a b: wff): $ (a -> b) -> (b -> a) -> (a <-> b) $ = 'bi3;
+theorem Iff_mp (a b: wff): $ (a <-> b) -> a -> b $ = 'bi1;
+theorem Iff_mpr (a b: wff): $ (a <-> b) -> b -> a $ = 'bi2;
+
+-- `Exists` (over `V`): the motive `c` does not mention the witness.
+theorem Exists_intro {x: nat} (a: nat) (p: wff x): $ [a / x] p -> E. x p $ =
+'(syl (eximi anr) (bi1i dfsb3));
+theorem Exists_rec {x: nat} (p: wff x) (c: wff): $ A. x (p -> c) -> E. x p -> c $ =
+'(bi2i eexb);
+
+-- `Eq` (over `V`)
+theorem Eq_refl (a: nat): $ a = a $ = 'eqid;
+theorem Eq_rec {x: nat} (a b: nat) (p: wff x): $ a = b -> [a / x] p -> [b / x] p $ =
+'(syl bi1 sbeq1);
