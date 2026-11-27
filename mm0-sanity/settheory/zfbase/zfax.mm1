@@ -1,0 +1,19 @@
+pub theorem df_sb (a: nat) {x y: nat} (p: wff x):
+  $ [a / x] p <-> A. y (y = a -> A. x (x = y -> p)) $ = 'biid;
+
+--| The axioms of ZFC, as `examples/set.mm0` states them.
+axiom ax_ext {x: nat} (a b: nat): $ A. x (x es. a <-> x es. b) -> a = b $;
+axiom ax_rep {x y z: nat} (a: nat) (p: wff y z):
+  $ A. y E. x A. z (p -> z = x) ->
+    E. x A. z (z es. x <-> E. y (y es. a /\ p)) $;
+axiom ax_pow {x y z: nat} (a: nat):
+  $ E. x A. y (A. z (z es. y -> z es. a) -> y es. x) $;
+axiom ax_un {x y z: nat} (a: nat):
+  $ E. x A. y (E. z (y es. z /\ z es. a) -> y es. x) $;
+axiom ax_reg {x y: nat} (a: nat):
+  $ E. x x es. a -> E. x (x es. a /\ A. y (y es. x -> ~ y es. a)) $;
+axiom ax_inf {x: nat} (a: nat) {y z: nat}:
+  $ E. x (a es. x /\ A. y (y es. x -> E. z (y es. z /\ z es. x))) $;
+axiom ax_ac {x y: nat} (a: nat) {z w: nat}:
+  $ E. x A. y (y es. a -> E. z z es. y ->
+    E! z (z es. y /\ E. w (w es. x /\ y es. w /\ z es. w))) $;

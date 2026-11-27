@@ -1,0 +1,1 @@
+pub theorem a1i (b a: wff) (h: $ b $): $ a -> b $ = '(ax_1 h);

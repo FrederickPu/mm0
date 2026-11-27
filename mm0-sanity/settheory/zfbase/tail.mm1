@@ -1,0 +1,33 @@
+
+--| A set as a class: the class of its members.
+def cv {.x: nat} (a: nat): set = $ {x | x es. a} $;
+pub theorem df_sab {x: nat} (a: nat): $ cv a == {x | x es. a} $ = 'eqsid;
+
+--| Membership of classes: `A` is (as a set) a member of `B`.
+def wcel {.x: nat} (A B: set): wff = $ E. x (cv x == A /\ x e. B) $;
+infixl wcel: $ee.$ prec 50;
+pub theorem df_clel {x: nat} (A B: set): $ A ee. B <-> E. x (cv x == A /\ x e. B) $ = 'biid;
+
+-- `settheory/tg.mm0`: Tarski–Grothendieck.
+
+def sss (a b: nat) {.z: nat}: wff = $ A. z (z es. a -> z es. b) $;
+infixl sss: $Cs$ prec 50;
+def wsng (a x: nat) {.w: nat}: wff = $ A. w (w es. x <-> w = a) $;
+def wupr (a b x: nat) {.w: nat}: wff = $ A. w (w es. x <-> (w = a \/ w = b)) $;
+def wkp (a b p: nat) {.z: nat}: wff =
+  $ A. z (z es. p <-> (wsng a z \/ wupr a b z)) $;
+def weqnt (y u: nat) {.F .p .q .z .z2 .w .w2: nat}: wff =
+  $ E. F (
+      A. p (p es. F -> E. z E. w (z es. y /\ w es. u /\ wkp z w p)) /\
+      A. z (z es. y -> E. w E. p (p es. F /\ wkp z w p)) /\
+      A. z A. w A. w2 A. p A. q
+        (p es. F -> q es. F -> wkp z w p -> wkp z w2 q -> w = w2) /\
+      A. z A. z2 A. w A. p A. q
+        (p es. F -> q es. F -> wkp z w p -> wkp z2 w q -> z = z2) /\
+      A. w (w es. u -> E. z E. p (p es. F /\ wkp z w p))) $;
+def wtgu (u: nat) {.y .z .p: nat}: wff =
+  $ A. y (y es. u -> A. z (z es. y -> z es. u)) /\
+    A. y (y es. u -> A. z (z Cs y -> z es. u)) /\
+    A. y (y es. u -> E. p (p es. u /\ A. z (z Cs y -> z es. p))) /\
+    A. y (y Cs u -> (weqnt y u \/ y es. u)) $;
+axiom ax_groth {u: nat} (a: nat): $ E. u (a es. u /\ wtgu u) $;

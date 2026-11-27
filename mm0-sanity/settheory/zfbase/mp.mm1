@@ -1,0 +1,4 @@
+--| Modus ponens (`examples/set.mm0`'s hypothesis order).
+axiom ax_mp0 (a b: wff): $ a $ > $ a -> b $ > $ b $;
+--| Modus ponens, major premise first (the order the rest of this file uses).
+theorem ax_mp (h1: $ a -> b $) (h2: $ a $): $ b $ = '(ax_mp0 h2 h1);

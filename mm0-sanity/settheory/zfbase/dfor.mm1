@@ -1,0 +1,1 @@
+pub theorem df_or (a b: wff): $ (a \/ b) <-> ~a -> b $ = 'biid;

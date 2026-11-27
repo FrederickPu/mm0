@@ -1,0 +1,2 @@
+axiom ax_8 (a b c: nat): $ a = b -> a es. c -> b es. c $;
+axiom ax_9 (a b c: nat): $ a = b -> c es. a -> c es. b $;

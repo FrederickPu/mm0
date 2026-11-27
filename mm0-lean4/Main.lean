@@ -131,6 +131,20 @@ def leanProofModule (mm0 mmb envName envModule name : String) (E' : Env) (tags :
   return out
 
 open MM0.Check in
+/-- Diagnostic only (not trusted): where `extendGo` fails, as
+`(index in the .mm0, the .mm0 declaration, the .mmb declaration)`. -/
+def extendDiag : Nat → MM0.Env → MM0.Env → List Tag → Option (Nat × String × String)
+  | _, [], [], [] => none
+  | n, d :: E₁, d' :: E₂, .keep :: ts =>
+    if d == d' then extendDiag (n+1) E₁ E₂ ts else some (n, reprStr d, reprStr d')
+  | n, E₁, .defn .. :: E₂, .skip :: ts => extendDiag n E₁ E₂ ts
+  | n, E₁, .thm .. :: E₂, .skip :: ts => extendDiag n E₁ E₂ ts
+  | n, .defn i a r none :: E₁, d'@(.defn i' a' r' _) :: E₂, .define :: ts =>
+    if i == i' && a == a' && r == r' then extendDiag (n+1) E₁ E₂ ts
+    else some (n, s!"defn {i} {reprStr a} {reprStr r}", reprStr d')
+  | n, E₁, E₂, _ => some (n, (E₁.head?.map reprStr).getD "(end)", (E₂.head?.map reprStr).getD "(end)")
+
+open MM0.Check in
 /-- Check an `.mmb` file against a `.mm0` file with the verified checker,
 reporting the first declaration that fails. -/
 def verify (mm0 mmb : String) : IO UInt32 := do
@@ -143,6 +157,8 @@ def verify (mm0 mmb : String) : IO UInt32 := do
     | .error e => IO.eprintln s!"{mmb}: {e}"; return 1
   unless extendGo E E' tags do
     IO.eprintln s!"{mmb}: the proof file does not extend {mm0}"
+    if let some (n, d, d') := extendDiag 0 E E' tags then
+      IO.eprintln s!"  first mismatch at .mm0 declaration {n}:\n  .mm0: {d}\n  .mmb: {d'}"
     return 1
   let mut pre : Env := []
   for (d, c, i) in E'.zip (certs.zip (List.range E'.length)) do

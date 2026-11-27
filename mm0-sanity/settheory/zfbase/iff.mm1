@@ -1,0 +1,9 @@
+--| If and only if (`examples/set.mm0`'s form: `~((a -> b) -> ~(b -> a))`,
+--| which is `(a -> b) /\ (b -> a)` unfolded).
+@(add-eval @ fn (a b) {(eval a) == (eval b)})
+def iff (a b: wff): wff = $ ~((a -> b) -> ~(b -> a)) $;
+infixl iff: $<->$ prec 20;
+pub theorem bi1 (a b: wff): $ (a <-> b) -> a -> b $ = '(ax_mp con1 (syl ax_3 ax_1));
+pub theorem bi2 (a b: wff): $ (a <-> b) -> b -> a $ = '(ax_mp con1 ax_1);
+pub theorem bi3 (a b: wff): $ (a -> b) -> (b -> a) -> (a <-> b) $ = '(syl con2 (com12 id));
+

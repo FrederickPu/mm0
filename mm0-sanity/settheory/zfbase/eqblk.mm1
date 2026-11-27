@@ -1,0 +1,10 @@
+--| Equality of sets.
+@(add-eval @ fn (a b) {(eval a) = (eval b)})
+term eq (a b: nat): wff; infixl eq: $=$ prec 50;
+--| Membership of sets.
+term wel (a b: nat): wff; infixl wel: $es.$ prec 50;
+--| Unique existence.
+def weu {x .y: nat} (p: wff x): wff = $ E. y A. x (p <-> x = y) $;
+prefix weu: $E!$ prec 41;
+pub theorem df_eu {x y: nat} (p: wff x):
+  $ E! x p <-> E. y A. x (p <-> x = y) $ = 'biid;

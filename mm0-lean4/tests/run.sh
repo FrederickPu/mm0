@@ -63,14 +63,29 @@ if ! mm0lean lean mm0-sanity/settheory/tg.mm0 tgEnv | cmp -s - mm0-sanity/MM0San
   echo "  mm0-lean lean mm0-sanity/settheory/tg.mm0 tgEnv > mm0-sanity/MM0Sanity/TGEnv.lean"
   gen_ok=0
 fi
+if ! sh mm0-sanity/settheory/gen-zfbase.sh | cmp -s - mm0-sanity/settheory/zfbase.mm1; then
+  echo "FAIL mm0-sanity/settheory/zfbase.mm1 is out of date: regenerate with"
+  echo "  sh mm0-sanity/settheory/gen-zfbase.sh > mm0-sanity/settheory/zfbase.mm1"
+  gen_ok=0
+fi
 [ $gen_ok = 1 ] || exit 1
 echo "generated files: ok"
 
 mm0lean verify examples/set.mm0 mm0-lean4/tests/mmb/set.mmb
 mm0lean verify mm0-sanity/T/lean.mm0 mm0-sanity/T/lean.mmb
 
-[ "$mode" = fuzz ] || exit 0
+# The set-theory library: MM1 sources compiled by mm0-rs (the .mmb files are
+# build artifacts, not checked in), verified against the trusted tg.mm0.
 rs=${MM0_RS:-mm0-rs}; c=${MM0_C:-mm0-c}
+if command -v "$rs" >/dev/null 2>&1; then
+  mkdir -p mm0-sanity/settheory/build
+  "$rs" compile mm0-sanity/settheory/zfbase.mm1 mm0-sanity/settheory/build/zfbase.mmb >/dev/null
+  mm0lean verify mm0-sanity/settheory/tg.mm0 mm0-sanity/settheory/build/zfbase.mmb
+else
+  echo "skipped: settheory library (no mm0-rs; set MM0_RS)"
+fi
+
+[ "$mode" = fuzz ] || exit 0
 work=$(mktemp -d)
 seeds=""
 for b in peano hol set; do
