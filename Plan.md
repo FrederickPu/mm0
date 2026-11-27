@@ -87,6 +87,14 @@ Built so far (all in `mm0-lean4/`, no dependencies, mainlinable):
       `SetModel.model_of` through the new generic API `mm0-lean4/MM0/Extend.lean`
       (`Model.Of.transfer`: models agreeing on an environment's terms; `Model.Of.append`: add the
       new declarations). Only the 6 definitions and `ax_groth` are checked.
+- [x] The assumption in con-leche's own terms (`mm0-sanity/MM0Sanity/TGTheory.lean`):
+      `TGTheory V` is con-leche's `ConLeche.SetTheory V`, field for field, plus `groth` (every set
+      is a member of a set satisfying con-leche's `IsTGUniverse`). `TGTheory.toTG` derives the
+      ZFC axioms in `set.mm0`'s form (replacement and separation from con-leche's `image`/`sep`,
+      choice from `schoice`, infinity from a universe) and `ax_groth`, so `tgModel_of` models
+      `tg.mm0` from `TGTheory` alone. `TGTheory` is satisfiable given an inaccessible cardinal
+      that is a limit of inaccessibles (equivalently, a set model of TG); con-leche's
+      `SetTheory` (Carneiro's ZFC + ω inaccessibles) is a step weaker.
 
 ### L1: Export and census
 - [x] Export the Fragment's `model_exists` and `no_false_constant` with their dependencies
