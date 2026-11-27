@@ -79,8 +79,10 @@ mm0lean verify mm0-sanity/T/lean.mm0 mm0-sanity/T/lean.mmb
 rs=${MM0_RS:-mm0-rs}; c=${MM0_C:-mm0-c}
 if command -v "$rs" >/dev/null 2>&1; then
   mkdir -p mm0-sanity/settheory/build
-  "$rs" compile mm0-sanity/settheory/zfbase.mm1 mm0-sanity/settheory/build/zfbase.mmb >/dev/null
-  mm0lean verify mm0-sanity/settheory/tg.mm0 mm0-sanity/settheory/build/zfbase.mmb
+  for f in zfbase fields; do
+    "$rs" compile mm0-sanity/settheory/$f.mm1 mm0-sanity/settheory/build/$f.mmb >/dev/null
+    mm0lean verify mm0-sanity/settheory/tg.mm0 mm0-sanity/settheory/build/$f.mmb
+  done
 else
   echo "skipped: settheory library (no mm0-rs; set MM0_RS)"
 fi

@@ -1,0 +1,145 @@
+import "zfbase.mm1";
+
+-- con-leche's `SetTheory` fields as MM0 definitions over tg.mm0, with their
+-- laws proved from tg.mm0's axioms (Plan.md, L2 step 2).
+--
+-- tg.mm0's `set` (here `nat`) is a pure sort: there are no set-valued terms.
+-- So each operation is a class (here sort `set`), with two theorems: its
+-- membership law, and that it is a set (`isset`). Notation is zfbase.mm1's:
+-- `=` and `es.` on sets, `e.` for a set in a class, `==` for classes.
+
+theorem elseq1: $ a = b -> (a es. c <-> b es. c) $ = '(ibid ax_8 @ syl ax_8 eqcom);
+theorem elseq2: $ a = b -> (c es. a <-> c es. b) $ = '(ibid ax_9 @ syl ax_9 eqcom);
+
+--| `A` is a set: some set has exactly `A`'s members.
+local def isset (A: set) {.x: nat}: wff = $ E. x cv x == A $;
+
+theorem elcv (a z: nat): $ z e. cv a <-> z es. a $ = '(!! elabe x elseq1);
+
+--| Bounded existence over an equation: `E. y (y es. a /\ (z = y /\ p))`.
+theorem rexeqs {y: nat} (a z: nat) (p: wff y):
+  $ E. y (y es. a /\ (z = y /\ p)) <-> [z / y] (y es. a /\ p) $ =
+'(bitr4 (exeqi @ bitr anlass @ aneq1i eqcomb) dfsb3);
+
+--| Separation, from replacement with the functional relation `z = y /\ p`.
+theorem axsep {x z: nat} (a: nat) (p: wff z):
+  $ E. x A. z (z es. x <-> z es. a /\ p) $ =
+'(mpbi (exeqi @ aleqi @ bieq2 @ bitr rexeqs @ sbe @ aneq1d elseq1)
+   (!! ax_rep x y z @ ax_gen @ iexie @ iald @ exp @ eqtr4d anrl anl));
+
+--| A set with exactly the members `q` makes `{z | q}` a set.
+theorem isseti {x z: nat} (q: wff z):
+  $ E. x A. z (z es. x <-> q) -> isset {z | q} $ =
+'(eximi abeq);
+
+--| Separation as sethood: `{z | z es. a /\ p}` is a set.
+theorem sepset {z: nat} (a: nat) (p: wff z): $ isset {z | z es. a /\ p} $ =
+'(!! isseti x z axsep);
+
+theorem isseteq: $ A == B -> (isset A <-> isset B) $ = '(!! exeqd x eqseq2);
+
+--| A set with at least the members `q` makes `{z | q}` a set (by separation).
+theorem issetss {x z: nat} (q: wff z):
+  $ E. x A. z (q -> z es. x) -> isset {z | q} $ =
+'(eex @ mpbii sepset @ syl isseteq @ syl abeq @ alimi bian1a);
+
+--| `power a`: the subsets of `a` (con-leche's `power`).
+local def power (a: nat) {.y .z: nat}: set = $ {y | A. z (z es. y -> z es. a)} $;
+theorem elpower (a y: nat) {z: nat}: $ y e. power a <-> A. z (z es. y -> z es. a) $ =
+'(!! elabe w @ aleqd @ imeq1d elseq2);
+theorem powerset (a: nat): $ isset (power a) $ = '(!! issetss x y (!! ax_pow x y z));
+
+--| `sUnion a`: the members of members of `a` (con-leche's `sUnion`).
+local def suni (a: nat) {.y .z: nat}: set = $ {y | E. z (y es. z /\ z es. a)} $;
+theorem elsuni (a y: nat) {z: nat}: $ y e. suni a <-> E. z (y es. z /\ z es. a) $ =
+'(!! elabe w @ exeqd @ aneq1d elseq1);
+theorem suniset (a: nat): $ isset (suni a) $ = '(!! issetss x y (!! ax_un x y z));
+
+--| `sng a`: the singleton `{a}`.
+local def sng (a: nat) {.x: nat}: set = $ {x | x = a} $;
+theorem elsng (a z: nat): $ z e. sng a <-> z = a $ = '(!! elabe x eqeq1);
+
+--| `{a}` exists: replacement with the constant `a`, over a set containing `a`
+--| (from `ax_inf`).
+theorem sngex {w z: nat} (a: nat): $ E. w A. z (z es. w <-> z = a) $ =
+'(ax_mp (eex @ syl
+    (mpbii (! ax_rep w y z x $ z = a $ @ ax_gen @ iexie @ iald @ exp @ eqtr4d anr anl) @
+      exeqd @ aleqd @ bieq2d @ syl5bb exan2 @ syl bian1 @ iexde @
+        mpbird (syl elseq1 anr) anl)
+    anl) (! ax_inf x a u v));
+theorem sngset (a: nat): $ isset (sng a) $ = '(!! isseti w z sngex);
+
+--| Pairing, with the ingredients as hypotheses: `s = {a}`, `e` empty, and `D`
+--| containing every subset of `s`. Replacement over `D` with
+--| `y |-> if a es. y then a else b` has image `{a, b}`: `s` and `e` are in
+--| `D`, and `a` is in `s` but not in `e`.
+theorem pairlem {w z u v: nat} (a b s e D: nat):
+  $ A. u (u es. s <-> u = a) /\ A. u ~ u es. e /\
+    A. v (A. u (u es. v -> u es. s) -> v es. D) ->
+    E. w A. z (z es. w <-> z = a \/ z = b) $ =
+(focus
+  (have 'sD $ A. u (u es. s <-> u = a) /\ A. u ~ u es. e /\
+    A. v (A. u (u es. v -> u es. s) -> v es. D) -> s es. D $
+    '(mpi (ax_gen id) (syl (eale @ imeqd (aleqd @ imeq1d elseq2) elseq1) anr)))
+  (have 'as $ A. u (u es. s <-> u = a) /\ A. u ~ u es. e /\
+    A. v (A. u (u es. v -> u es. s) -> v es. D) -> a es. s $
+    '(mpbiri eqid (syl (eale @ bieqd elseq1 eqeq1) anll)))
+  (have 'eD $ A. u (u es. s <-> u = a) /\ A. u ~ u es. e /\
+    A. v (A. u (u es. v -> u es. s) -> v es. D) -> e es. D $
+    '(mpd (syl (alimi absurd) anlr) (syl (eale @ imeqd (aleqd @ imeq1d elseq2) elseq1) anr)))
+  (have 'ae $ A. u (u es. s <-> u = a) /\ A. u ~ u es. e /\
+    A. v (A. u (u es. v -> u es. s) -> v es. D) -> ~ a es. e $
+    '(syl (eale @ noteqd elseq1) anlr))
+  '(mpbii
+    (! ax_rep w y z D $ (a es. y -> z = a) /\ (~ a es. y -> z = b) $ @ ax_gen @
+      ax_mp (eori
+        (iexde @ iald @ exp @ eqtr4d (mpd anll (syl anl anr)) anlr)
+        (iexde @ iald @ exp @ eqtr4d (mpd anll (syl anr anr)) anlr)) em) @
+    exeqd @ aleqd @ bieq2d @ ibid
+      (a1i @ eex @ syl (mpi em @ eord (syl6 orl anl) (syl6 orr anr)) anr)
+      (eord
+        (exp @ syl (iexe @ aneqd elseq1 @ aneqd (imeq1d elseq2) (imeq1d @ noteqd elseq2)) @
+          iand (anwl sD) @ iand (a1d anr) (syl absurdr (anwl as)))
+        (exp @ syl (iexe @ aneqd elseq1 @ aneqd (imeq1d elseq2) (imeq1d @ noteqd elseq2)) @
+          iand (anwl eD) @ iand (syl absurd (anwl ae)) (a1d anr)))));
+
+--| An empty set exists (separation with `F.`).
+theorem emptyex {e u: nat}: $ E. e A. u ~ u es. e $ =
+'(eximi (alimi @ sylib imfal @ syl6 anr bi1) (! axsep e u x $ F. $));
+
+--| `{a, b}` exists.
+theorem upairex {w z: nat} (a b: nat): $ E. w A. z (z es. w <-> z = a \/ z = b) $ =
+'(ax_mp (eex @ mpi (! ax_pow D v u s) @ eexd @ mpi (!! emptyex e u) @ eexd @
+    exp @ exp pairlem) (!! sngex s u));
+
+--| `upair a b`: the unordered pair `{a, b}` (con-leche's `upair`).
+local def upair (a b: nat) {.x: nat}: set = $ {x | x = a \/ x = b} $;
+theorem elupair (a b z: nat): $ z e. upair a b <-> z = a \/ z = b $ =
+'(!! elabe x @ oreqd eqeq1 eqeq1);
+theorem upairset (a b: nat): $ isset (upair a b) $ = '(!! isseti w z upairex);
+
+theorem cveq (a b: nat): $ a = b -> cv a == cv b $ = '(!! abeqd x elseq2);
+--| Extensionality: a set is determined by its class of members.
+theorem cvinj (a b: nat): $ cv a == cv b -> a = b $ =
+'(syl (!! ax_ext x) @ !! alimi x @ bi1i @ trud @ bieqd (a1i elcv) (a1i elcv));
+
+--| `img F a`: the image of `a` under the class function `y |-> F`
+--| (con-leche's `image`; a Lean function `V -> V` lowers to such an `F`).
+local def img {y: nat} (F: set y) (a: nat) {.z: nat}: set =
+  $ {z | E. y (y es. a /\ cv z == F)} $;
+theorem elimg {y: nat} (F: set y) (a w: nat):
+  $ w e. img y F a <-> E. y (y es. a /\ cv w == F) $ =
+'(!! elabe z @ exeqd @ aneq2d @ syl eqseq1 cveq);
+
+--| The image is a set, whether or not each `F` is: replacement, with `F`'s
+--| unique set (by `cvinj`) when there is one, and anything when there is not.
+theorem imgset {y: nat} (F: set y) (a: nat): $ isset (img y F a) $ =
+'(!! isseti x z @ ! ax_rep x y z a $ cv z == F $ @ ax_gen @ ax_mp (eori
+    (!! eex w @ syl (iexe @ aleqd @ imeq2d eqeq2) @ iald @ exp @ syl cvinj @ eqstr4d anr anl)
+    (syl (syl (eximi anl) (mpi (! ax_6 x a) alexan)) @ iald @ iald @
+      syl absurd (con3 @ iexe @ syl eqseq1 cveq))) em);
+
+--| con-leche's `regularity`: a nonempty set has a member disjoint from it.
+theorem regular {x y: nat} (a: nat):
+  $ E. x x es. a -> E. x (x es. a /\ ~ E. y (y es. x /\ y es. a)) $ =
+'(syl (eximi @ anim2 @ syl (bi1i alnex) (alimi notnot1)) ax_reg);
