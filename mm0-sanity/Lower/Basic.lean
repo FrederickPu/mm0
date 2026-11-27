@@ -44,17 +44,19 @@ partial def M.vars : M → List String
   | .var n => [n]
   | .app _ as => as.foldl (fun acc a => acc ++ a.vars) []
 
-def wi (a b : M) : M := .app "wi" [a, b]
-def wn (a : M) : M := .app "wn" [a]
-def wa (a b : M) : M := .app "wa" [a, b]
+-- The term names are `settheory/zfbase.mm1`'s (peano's): `im` is `tg.mm0`'s
+-- `wi`, and so on.
+def wi (a b : M) : M := .app "im" [a, b]
+def wn (a : M) : M := .app "not" [a]
+def wa (a b : M) : M := .app "an" [a, b]
 def wo (a b : M) : M := .app "or" [a, b]
-def wb (a b : M) : M := .app "wb" [a, b]
-def wal (x : String) (a : M) : M := .app "wal" [.var x, a]
-def wex (x : String) (a : M) : M := .app "wex" [.var x, a]
+def wb (a b : M) : M := .app "iff" [a, b]
+def wal (x : String) (a : M) : M := .app "al" [.var x, a]
+def wex (x : String) (a : M) : M := .app "ex" [.var x, a]
 def cv (x : String) : M := .app "cv" [.var x]
 def wcel (a b : M) : M := .app "wcel" [a, b]
-def wceq (a b : M) : M := .app "wceq" [a, b]
-def wtru : M := .app "wtru" []
+def wceq (a b : M) : M := .app "eqs" [a, b]
+def wtru : M := .app "tru" []
 def wfal : M := wn wtru
 
 /-- What a Lean binder stands for. -/

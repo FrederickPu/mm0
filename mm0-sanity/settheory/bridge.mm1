@@ -56,8 +56,22 @@ theorem cl_mem_power {z x w: nat}:
     (bitr cvel @ bitr (!! elabe u @ aleqd @ imeq1d elseq2) @ aleqi @ imeq2i elcv)
     (aleqi @ trud @ imeqd (a1i cvelcv) (a1i cvelcv)));
 
-theorem cl_regularity {x y z: nat}:
+theorem cl_regularity {x y w z: nat}:
   $ A. x (E. y cv y ee. cv x ->
-      E. y (cv y ee. cv x /\ ~ E. z (cv z ee. cv y /\ cv z ee. cv x))) $ =
-'(ax_gen @ sylbi (exeqi cvelcv) @ sylibr (exeqi @ aneqi cvelcv @ noteqi @ exeqi @ aneqi cvelcv cvelcv)
+      E. w (cv w ee. cv x /\ ~ E. z (cv z ee. cv w /\ cv z ee. cv x))) $ =
+'(ax_gen @ sylbi (exeqi cvelcv) @
+    sylib (cbvex @ aneqd (wceleq1d @ cveqd id) @ noteqd @ exeqd @
+      aneqd (wceleq2d @ cveqd id) biidd) @
+    sylibr (exeqi @ aneqi cvelcv @ noteqi @ exeqi @ aneqi cvelcv cvelcv)
     (!! regular y z));
+
+-- Sethood of the class operations (what instantiating a `V`-quantifier at a
+-- compound term needs).
+
+theorem cvset (a: nat): $ isset (cv a) $ = '(!! iexie w cveq);
+
+theorem upcv (a b: nat): $ upair a b == upc (cv a) (cv b) $ =
+'(!! abeqi x @ bicom @ trud @ oreqd (a1i cveqb) (a1i cveqb));
+theorem upcsetc (A B: set): $ isset A -> isset B -> isset (upc A B) $ =
+'(!! eex a @ !! eexd b @ exp @
+    mpbii (mpbi (ax_mp isseteq upcv) upairset) (syl isseteq (upceqd anl anr)));
