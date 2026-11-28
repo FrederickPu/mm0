@@ -90,6 +90,22 @@ theorem pwcsetc (A: set): $ isset A -> isset (pwc A) $ =
 theorem cl_empty_exists {e0 z1: nat}: $ E. e0 A. z1 ~ cv z1 ee. cv e0 $ =
 '(mpbir (exeqi @ aleqi @ noteqi cvelcv) (!! emptyex e0 z1));
 
+-- Congruence of element membership, in the shape `derive-eq` expects, so the
+-- Grothendieck-universe predicate `wtgu` gets one too (instantiating a universe
+-- variable rewrites under it).
+theorem weleqd (G: wff) (a1 a2 b1 b2: nat)
+    (h1: $ G -> a1 = a2 $) (h2: $ G -> b1 = b2 $):
+  $ G -> (a1 es. b1 <-> a2 es. b2) $ = '(bitrd (elseq1d h1) (elseq2d h2));
+do {
+  (insert! eqd-map 'wel '(weleqd))
+  (add-eqd-thm 'wsng) (add-eq-thm 'wsng)
+  (add-eqd-thm 'wupr) (add-eq-thm 'wupr)
+  (add-eqd-thm 'wkp) (add-eq-thm 'wkp)
+  (add-eqd-thm 'sss) (add-eq-thm 'sss)
+  (add-eqd-thm 'weqnt) (add-eq-thm 'weqnt)
+  (add-eqd-thm 'wtgu) (add-eq-thm 'wtgu)
+};
+
 --| Congruence of global choice (rewriting under `Classical.choose`).
 theorem gcheqd (G: wff) (A B: set) (h: $ G -> A == B $): $ G -> gch A == gch B $ = '(syl ax_gch3 h);
 do (apply (register-eqd 'gch) '(gcheqd));

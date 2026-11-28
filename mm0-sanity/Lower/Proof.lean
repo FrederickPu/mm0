@@ -269,8 +269,11 @@ partial def lPRaw (e : Expr) : PM M := do
   | .const `ConLeche.SetTheory.Mem _, 4 => return wcel (← lC args[2]!) (← lC args[3]!)
   | .const `ConLeche.IsTGUniverse _, 3 =>
     -- the fourth clause quantifies over a Lean function; `tg.mm0`'s `wtgu`
-    -- states the same with the bijection as a set of pairs (`weqnt`)
-    return .app "wtgu" [← lC args[2]!]
+    -- states the same with the bijection as a set of pairs (`weqnt`).
+    -- `wtgu` takes the set, not its class
+    match ← lC args[2]! with
+    | .app "cv" [.var u] => return .app "wtgu" [.var u]
+    | C => throwError "IsTGUniverse of a compound class {C}"
   | .fvar id, 0 =>
     match (← read).props.lookup id with
     | some x => return .var x
@@ -576,6 +579,15 @@ partial def eqvApp (s : List (String × M × String)) (P Q : M) : PM String := d
       if u == t' then return s!"(syl (!! sbeq1 {y}) {if p == "cveq" then "id" else s!"(syl cvinj {p})"})"
       throwError "eqv: {P} vs {Q}"
     | _ => throwError "eqv: {P} vs {Q}"
+  | .app "wtgu" [.var x], .app "wtgu" [.var y] =>
+    if x == y then return "biidd"
+    match s.find? (·.1 == x) with
+    | some (_, .app "cv" [.var u], p) =>
+      if u != y then throwError "eqv: {P} vs {Q}"
+      -- `wtgueq` is derived in the bridge: `a = b -> (wtgu a <-> wtgu b)`
+      let eq := if p == "cveq" then s!"(syl (!! cvinj {x} {y}) cveq)" else s!"(syl cvinj {p})"
+      return s!"(syl (!! wtgueq {x} {y}) {eq})"
+    | _ => throwError "eqv: {P} vs {Q}"
   | .app "cv" [.var x], _ =>
     match s.find? (·.1 == x) with
     | some (_, C, p) =>
@@ -739,11 +751,7 @@ def coerce (p : Pf) (Q : M) : PM Pf := do
 
 /-- con-leche theorems whose MM0 proofs are written by hand in
 `settheory/bridge.mm1` (under their lowered statement), not lowered. -/
-def handPorted : List Name :=
-  [`ConLeche.SetTheory.empty_exists,
-   `ConLeche.IsTGUniverse.pt_mem, `ConLeche.IsTGUniverse.unitSet_mem,
-   `ConLeche.IsTGUniverse.univZero_mem, `ConLeche.IsTGUniverse.sigmaPairs_mem,
-   `ConLeche.IsTGUniverse.piSet_mem]
+def handPorted : List Name := [`ConLeche.SetTheory.empty_exists]
 
 /-- The MM0 name of a con-leche theorem. -/
 def mm0Name (c : Name) : String :=
