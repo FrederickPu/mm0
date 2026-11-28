@@ -43,6 +43,8 @@ structure PCtx where
   bound variables count against their own MM0 limit of 55), and the name stem -/
   aux : IO.Ref (Array String)
   auxBase : String := "aux"
+  /-- emit every subproof above a size as its own theorem, so mm0-rs names the failing step -/
+  debugSplit : Bool := false
   sets : List (FVarId × String) := []
   props : List (FVarId × String) := []
   /-- schematic variables: a predicate or function on `V` (with the bound
@@ -265,6 +267,10 @@ partial def lPRaw (e : Expr) : PM M := do
       withReader (fun c => { c with sets := (x.fvarId!, nm) :: c.sets }) do
         return wex nm (← lP body)
   | .const `ConLeche.SetTheory.Mem _, 4 => return wcel (← lC args[2]!) (← lC args[3]!)
+  | .const `ConLeche.IsTGUniverse _, 3 =>
+    -- the fourth clause quantifies over a Lean function; `tg.mm0`'s `wtgu`
+    -- states the same with the bijection as a set of pairs (`weqnt`)
+    return .app "wtgu" [← lC args[2]!]
   | .fvar id, 0 =>
     match (← read).props.lookup id with
     | some x => return .var x
@@ -733,7 +739,11 @@ def coerce (p : Pf) (Q : M) : PM Pf := do
 
 /-- con-leche theorems whose MM0 proofs are written by hand in
 `settheory/bridge.mm1` (under their lowered statement), not lowered. -/
-def handPorted : List Name := [`ConLeche.SetTheory.empty_exists]
+def handPorted : List Name :=
+  [`ConLeche.SetTheory.empty_exists,
+   `ConLeche.IsTGUniverse.pt_mem, `ConLeche.IsTGUniverse.unitSet_mem,
+   `ConLeche.IsTGUniverse.univZero_mem, `ConLeche.IsTGUniverse.sigmaPairs_mem,
+   `ConLeche.IsTGUniverse.piSet_mem]
 
 /-- The MM0 name of a con-leche theorem. -/
 def mm0Name (c : Name) : String :=
@@ -806,13 +816,14 @@ partial def withHyps (minor : Expr) (ts : List M) (k : Pf → PM Pf) : PM Pf := 
 partial def lPf (e : Expr) : PM Pf := do
   let n0 ← get
   let r ← lPfRaw e
-  if (← get) - n0 < 8 then return r
+  if (← get) - n0 < 8 && !(← read).debugSplit then return r
   let c ← read
   let G := c.G
   let vars := (G.vars ++ r.stmt.vars).eraseDups
   -- the bound variables this subproof would bring into the theorem: its own
   -- (fresh names in the proof text) and those of `G` and `P`
-  if (pfNames r.pf ++ vars).eraseDups.length < 36 then return r
+  if (pfNames r.pf ++ vars).eraseDups.length < 36 &&
+      !(c.debugSplit && r.pf.length > 180) then return r
   -- too many: prove `G -> P` as its own theorem and cite it
   let sch := c.schemas.filter fun (_, p, _) => vars.contains p
   let schNames := sch.map (·.2.1)
@@ -1258,6 +1269,17 @@ partial def eqvCong (S T : M) (hp : String) (P Q : M) : PM String := do
   | _, _ => throwError "eqvCong: {P} vs {Q}"
 end
 
+/-- The lowered statement, as the compiler would declare it. -/
+def lowerSchema (c : Name) : MetaM String := do
+  let ci ← getConstInfo c
+  forallTelescope ci.type fun xs body => do
+    unless xs.size ≥ 2 do throwError "{c}: not of the form ∀ V [SetTheory V], P"
+    let ty ← mkForallFVars (xs.extract 2 xs.size) body
+    let go : PM String := do
+      let (S, bs) ← schemaStmt ty
+      return s!"theorem {mm0Name c}{declBinders S bs}:\n  $ {S} $"
+    (go { V := xs[0]!, cache := ← IO.mkRef {}, aux := ← IO.mkRef #[], auxBase := mm0Name c }).run' 0
+
 /-- Lower a con-leche theorem to an MM1 theorem. -/
 def lowerTheorem (c : Name) : MetaM String := do
   let ci ← getConstInfo c
@@ -1273,6 +1295,7 @@ def lowerTheorem (c : Name) : MetaM String := do
         let aux ← (← read).aux.get
         return String.join (aux.toList.map (· ++ "\n\n")) ++
           s!"theorem {mm0Name c}{declBinders S bs}:\n  $ {S} $ =\n'(trud {pfS});"
-    (go { V := xs[0]!, cache := ← IO.mkRef {}, aux := ← IO.mkRef #[], auxBase := mm0Name c }).run' 0
+    let dbg := (← IO.getEnv "LOWER_DEBUG") == some "1"
+    (go { V := xs[0]!, cache := ← IO.mkRef {}, aux := ← IO.mkRef #[], auxBase := mm0Name c, debugSplit := dbg }).run' 0
 
 end Lower

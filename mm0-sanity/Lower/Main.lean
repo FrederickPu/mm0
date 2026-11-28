@@ -73,7 +73,12 @@ def main (args : List String) : IO UInt32 := do
     match env.find? n with
     | none => IO.eprintln s!"{a}: not found"; ok := false
     | some ci =>
-      if mode == "stmt" then
+      if mode == "sch" then
+        let r ← ((lowerSchema n).run' {} |>.toIO { fileName := "", fileMap := default } { env }).toBaseIO
+        match r with
+        | .ok (s, _) => IO.println s
+        | .error e => IO.eprintln s!"{a}: {toString e}"; ok := false
+      else if mode == "stmt" then
         match (lowerStatement ci.type).run' 0 with
         | .ok m => IO.println s!"{a}: {m}"
         | .error e => IO.eprintln s!"{a}: {e}"; ok := false

@@ -175,6 +175,14 @@ still the only assumption.
    theorem. `Eq` at other types waits for their interpretation (L3).
 4. [ ] Lower `Pair`, `Sep`, `Empty`, `Choice`, `Graphs`, `Pt` (and probably `Lfp`, `LfpFam`,
    `Univ`, `Universe`, `Quot`).
+   `Empty`, `Pair`, `Sep` and `Core` lower and verify. `Pt` and `Graphs` lower
+   (0 failed) once `IsTGUniverse` is `wtgu` and the five `IsTGUniverse.*_mem`
+   theorems are hand-ported: their proofs quantify over a Lean function
+   (`Equinumerous`). The bridge proofs are not written yet — the statements
+   mention `dc_pt` / `dc_sigmaPairs` / `dc_piSet`, which the compiler emits
+   after `bridge.mm1` is imported. Six `Graphs` theorems still fail in mm0-rs
+   with `?a: {nat}` (`cl_graph_mem_piSet`, `cl_app_mem_of_mem_piSet` and their
+   auxiliaries). `LOWER_DEBUG=1` splits subproofs so mm0-rs can name the step.
 5. [ ] Lean's `Nat` as ω, by hand: induction, the recursion theorem, the ι-equations (the first
    case of the `IndSpec` theorem).
 6. [ ] `univChain`, by iterating `ax_groth` along ω.

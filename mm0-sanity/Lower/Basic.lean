@@ -134,6 +134,8 @@ partial def lowerProp (cx : Ctx) (e : Expr) : LowerM M := do
     | _ => throw s!"Exists of a non-lambda: {e}"
   | .const `ConLeche.SetTheory.Mem _, 4 =>
     return wcel (← lowerSet cx args[2]!) (← lowerSet cx args[3]!)
+  | .const `ConLeche.IsTGUniverse _, 3 =>
+    return .app "wtgu" [← lowerSet cx args[2]!]
   | .bvar i, 0 =>
     match cx.names[i]? with
     | some (x, .prop) => return .var x
