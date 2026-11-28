@@ -280,8 +280,17 @@ theorem of the proof file. So modularization is about the proof side:
       `eqv` for α-renaming (every lowering picks fresh names; `eqv` reconciles them). All of
       `Derive.Empty` and `Derive.Pair` (18 theorems; `empty_exists` hand-ported in the bridge)
       verify against `tg.mm0`.
-- [ ] Theorems generic in `p : V → Prop` or `f : V → V` (`Derive.Sep`, `image`): inline their
-      proofs at each use (monomorphization); `img` with a class binder.
+- [x] `Core` too (22 theorems with `Empty` and `Pair`, all verified). Also handled: `if` on `V`
+      (the bridge's `ifc`), `dite` in proofs (case split), `if`'s equation lemmas, `eq_true` and
+      friends, function equality (pointwise), `congrFun'`/`congr`, `image` (the bridge's `imgc`
+      with its `mem_image` schema), a cache so one Lean expression lowers to one MM0 expression.
+      Theorems generic in a predicate, function or proposition are inlined at each use.
+- [ ] Next: inlining copies a generic proof (e.g. `mem_sep`) at every use, and some `Graphs`/`Pt`
+      theorems then exceed MM0's 55 bound variables per theorem. Specialize instead: one auxiliary
+      MM0 theorem per distinct instantiation (abstracting the surrounding variables it mentions).
+      Also open: `IsTGUniverse` (its fourth clause quantifies over Lean functions `V → V`; it
+      needs a bridge to `tg.mm0`'s set-level `weqnt`). `Graphs` and `Pt` lower 21 of 26 theorems
+      today, pending these.
 - [ ] λ, Π, application, `let`, sorts and levels (monomorphized), definitional unfolding, β, η,
       proof irrelevance. Interpretation of a constant as an MM0 definition, and a set.mm proof
       that its value is a member of its type.

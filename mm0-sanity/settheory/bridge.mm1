@@ -97,3 +97,36 @@ theorem gcheqd (h: $ G -> A == B $): $ G -> gch A == gch B $ = '(syl ax_gch3 h);
 theorem gchab (y: nat) {x: nat} (p: wff x): $ E. x p -> cv y == gch {x | p} -> [y / x] p $ =
 '(sylbi (bitr (!! cbvexs x z) (exeqi @ bicom elab2)) @
     syl6 (bi1i elab2) (! ax_gch2 y z $ {x | p} $));
+
+-- Conditionals: `if p then A else B` on `V` (Lean's `ite`/`dite`).
+
+@_ local def ifc (p: wff) (A B: set) {.z: nat}: set = $ {z | p /\ z e. A \/ ~p /\ z e. B} $;
+theorem ifpos (p: wff) (A B: set): $ p -> ifc p A B == A $ =
+'(!! eqab1d z @ ibid (eord (a1i anr) (syl5 anl absurdr)) (exp orl));
+theorem ifneg (p: wff) (A B: set): $ ~p -> ifc p A B == B $ =
+'(!! eqab1d z @ ibid (eord (syl5 anl absurd) (a1i anr)) (exp orr));
+theorem ifcset (p: wff) (A B: set): $ isset A -> isset B -> isset (ifc p A B) $ =
+'(exp @ mpi em @ eord
+    (exp @ mpbird (syl isseteq (syl ifpos anr)) (anwl anl))
+    (exp @ mpbird (syl isseteq (syl ifneg anr)) (anwl anr)));
+
+-- Replacement: `image f a` with `f` a class with a bound variable.
+
+local def imgc {y: nat} (F: set y) (A: set) {.z: nat}: set =
+  $ {z | E. y (y e. A /\ cv z == F)} $;
+theorem imgceqd {y: nat} (G: wff) (F1 F2: set y) (A1 A2: set)
+  (h1: $ G -> F1 == F2 $) (h2: $ G -> A1 == A2 $): $ G -> imgc y F1 A1 == imgc y F2 A2 $ =
+'(!! abeqd z @ !! exeqd y @ aneqd (syl eleq2 h2) (syl eqseq2 h1));
+theorem imgcv {y: nat} (F: set y) (a: nat): $ img y F a == imgc y F (cv a) $ =
+'(!! abeqi z @ exeqi @ aneq1i @ bicom elcv);
+theorem imgcset {y: nat} (F: set y) (A: set): $ isset A -> isset (imgc y F A) $ =
+'(!! eex a @ mpbii (mpbi (ax_mp isseteq imgcv) imgset) (syl isseteq (imgceqd eqsidd id)));
+theorem cl_mem_image {y a z: nat} (F: set y):
+  $ A. a A. z (cv z ee. imgc y F (cv a) <-> E. y (cv y ee. cv a /\ cv z == F)) $ =
+'(ax_gen @ ax_gen @ bitr cvel @ bitr (!! elabe w @ exeqd @ aneq2d @ syl eqseq1 cveq) @
+    exeqi @ aneq1i @ bicom cvel);
+--| Renaming the bound variable of an image.
+theorem cbvimgcd {x y: nat} (G: wff) (F1: set x) (F2: set y) (A1 A2: set)
+  (h1: $ G /\ x = y -> F1 == F2 $) (h2: $ G -> A1 == A2 $):
+  $ G -> imgc x F1 A1 == imgc y F2 A2 $ =
+'(!! abeqd z @ !! cbvexd x y @ aneqd (bitrd (syl eleq1 anr) (syl eleq2 (anwl h2))) (syl eqseq2 h1));

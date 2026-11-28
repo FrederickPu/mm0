@@ -1,5 +1,6 @@
 import Lower.Proof
-import ConLeche.SetTheory.Derive.Pair
+import ConLeche.SetTheory.Derive.Universe
+import ConLeche.SetTheory.Derive.TypeU
 
 /-!
 # `lower`: the lowering compiler's command line
@@ -21,7 +22,7 @@ def runThm (env : Environment) (n : Name) : IO (Except String String) := do
 
 def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
-  let env ← importModules #[{ module := `ConLeche.SetTheory.Derive.Pair }] {}
+  let env ← importModules #[{ module := `ConLeche.SetTheory.Derive.Universe }, { module := `ConLeche.SetTheory.Derive.TypeU }] {}
   let mode :: names := args | IO.eprintln "usage: lower (stmt|thm|mod) NAME…"; return 2
   let mut ok := true
   if mode == "mod" then
@@ -29,14 +30,28 @@ def main (args : List String) : IO UInt32 := do
       let some idx := env.getModuleIdx? m.toName | IO.eprintln s!"{m}: no such module"; return 1
       let mut good := 0; let mut bad := 0
       let all := env.header.moduleData[idx.toNat]!.constNames.filter fun n =>
-        !n.isInternal && (match env.find? n with | some (.thmInfo _) => true | _ => false)
+        !n.isInternal && (match env.find? n with | some (.thmInfo _) => true | _ => false) &&
+        -- not `SetTheory`'s fields (the bridge proves them), nor the lemmas
+        -- generated for structures (`mk.injEq`, …)
+        !env.isProjectionFn n &&
+        !(match n with | .str _ s => ["injEq", "inj", "sizeOf_spec", "ext_iff", "ext"].contains s && (n.getPrefix.isStr && n.getPrefix.getString! == "mk") | _ => false)
+      -- a theorem's dependencies, through the generic theorems it inlines
+      let rec deps (fuel : Nat) (n : Name) : NameSet := match fuel, env.find? n with
+        | f + 1, some (.thmInfo t) => t.value.getUsedConstants.foldl (fun s d =>
+            let s := s.insert d
+            if (`ConLeche).isPrefixOf d && d != n then
+              match env.find? d with
+              | some (.thmInfo _) => (deps f d).foldl NameSet.insert s
+              | _ => s
+            else s) {}
+        | _, _ => {}
       -- dependency order within the module
       let mut done : NameSet := {}
       let mut order : Array Name := #[]
       let mut todo := all.toList
       while !todo.isEmpty do
         let ready := todo.filter fun n => match env.find? n with
-          | some (.thmInfo t) => t.value.getUsedConstants.all fun d => !all.contains d || done.contains d || d == n
+          | some (.thmInfo _) => (deps 3 n).toList.all fun d => !all.contains d || done.contains d || d == n
           | _ => true
         let ready := if ready.isEmpty then [todo.head!] else ready
         for n in ready do done := done.insert n; order := order.push n
@@ -45,6 +60,9 @@ def main (args : List String) : IO UInt32 := do
         let some (.thmInfo _) := env.find? n | continue
         if n.isInternal then continue
         if handPorted.contains n then IO.eprintln s!"hand {n}"; continue
+        let gen ← ((isGeneric (env.find? n).get!.type).run' {} {} |>.toIO { fileName := "", fileMap := default } { env }).toBaseIO
+        if let .ok (true, _) := gen then IO.eprintln s!"gen  {n} (inlined at its uses)"; continue
+        IO.eprintln s!"try  {n}"
         match ← runThm env n with
         | .ok s => IO.println s; IO.println ""; good := good + 1; IO.eprintln s!"ok   {n}"
         | .error e => bad := bad + 1; IO.eprintln s!"FAIL {n}: {(e.take 300).toString}"
@@ -60,6 +78,7 @@ def main (args : List String) : IO UInt32 := do
         | .ok m => IO.println s!"{a}: {m}"
         | .error e => IO.eprintln s!"{a}: {e}"; ok := false
       else
+        IO.eprintln s!"try  {n}"
         match ← runThm env n with
         | .ok s => IO.println s
         | .error e => IO.eprintln s!"{a}: {e}"; ok := false

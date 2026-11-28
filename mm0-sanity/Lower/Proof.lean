@@ -35,6 +35,10 @@ structure Pf where
 
 structure PCtx where
   V : Expr
+  /-- lowered expressions, so that the same Lean expression (in the same
+  context) is always the same MM0 expression: fewer bound variables (MM0
+  allows 55 per theorem) and fewer renamings -/
+  cache : IO.Ref (Std.HashMap (Expr × Bool) M)
   sets : List (FVarId × String) := []
   props : List (FVarId × String) := []
   hyps : Array (FVarId × M) := #[]
@@ -59,6 +63,14 @@ def isV (ty : Expr) : PM Bool := do
 /-- Is `t` a proof (its type a proposition)? -/
 def isProof (t : Expr) : PM Bool := do
   try Meta.isProof t catch _ => return false
+
+/-- Is a theorem generic in a function or predicate on `V` (a binder of
+function type that is not a hypothesis)? Such theorems are inlined at each use. -/
+def isGeneric (ty : Expr) : MetaM Bool :=
+  forallTelescope ty fun xs _ => xs.anyM fun x => do
+    let t ← inferType x
+    -- a function or predicate on `V`, or a proposition variable
+    return (t.isForall && !(← Meta.isProp t)) || t.isProp
 
 /-! ## Expressions -/
 
@@ -99,6 +111,22 @@ partial def M.freshen (fresh : String → StateRefT Nat MetaM String) : M → St
 
 mutual
 partial def lP (e : Expr) : PM M := do
+  let e ← instantiateMVars e
+  let r := (← read).cache
+  if let some m := (← r.get)[(e, true)]? then return m
+  let m ← lPRaw e
+  r.modify (·.insert (e, true) m)
+  return m
+
+partial def lC (e : Expr) : PM M := do
+  let e ← instantiateMVars e
+  let r := (← read).cache
+  if let some m := (← r.get)[(e, false)]? then return m
+  let m ← lCRaw e
+  r.modify (·.insert (e, false) m)
+  return m
+
+partial def lPRaw (e : Expr) : PM M := do
   let e := (← instantiateMVars e).headBeta
   match e with
   | .mdata _ b => lP b
@@ -125,6 +153,15 @@ partial def lP (e : Expr) : PM M := do
     if ← isV args[0]! then return wceq (← lC args[1]!) (← lC args[2]!)
     -- equality of propositions is the biconditional
     if args[0]!.isProp then return wb (← lP args[1]!) (← lP args[2]!)
+    -- equality of functions on `V` is pointwise
+    if let .forallE n dom _ _ := (← whnf args[0]!) then
+      if ← isV dom then
+        return ← withLocalDecl n .default dom fun x => do
+          let nm ← freshP (baseName n)
+          withReader (fun c => { c with sets := (x.fvarId!, nm) :: c.sets }) do
+            let l := (mkApp args[1]! x).headBeta; let r := (mkApp args[2]! x).headBeta
+            if (← inferType l).isProp then return wal nm (wb (← lP l) (← lP r))
+            return wal nm (wceq (← lC l) (← lC r))
     throwError "equality at an unsupported type: {e}"
   | .const ``Ne _, 3 => return wn (wceq (← lC args[1]!) (← lC args[2]!))
   | .const ``Exists _, 2 =>
@@ -145,7 +182,7 @@ partial def lP (e : Expr) : PM M := do
     | none => throwError "unsupported proposition: {e}"
   | _, _ => throwError "unsupported proposition: {e}"
 
-partial def lC (e : Expr) : PM M := do
+partial def lCRaw (e : Expr) : PM M := do
   let e := (← instantiateMVars e).headBeta
   let fn := e.getAppFn
   let args := e.getAppArgs
@@ -156,6 +193,21 @@ partial def lC (e : Expr) : PM M := do
     match (← read).sets.lookup id with
     | some x => return cv x
     | none => throwError "free variable is not a set: {e}"
+  | .const ``ite _ =>
+    if args.size != 5 then throwError "ite: {e}"
+    return .app "ifc" [← lP args[1]!, ← lC args[3]!, ← lC args[4]!]
+  | .const ``dite _ =>
+    if args.size != 5 then throwError "dite: {e}"
+    -- the branches' proof arguments only occur in proofs, which are not lowered here
+    let br (f : Expr) : PM M := do lambdaTelescope (← etaExpand f) fun _ b => lC b
+    return .app "ifc" [← lP args[1]!, ← br args[3]!, ← br args[4]!]
+  | .const `ConLeche.SetTheory.image _ =>
+    if args.size != 4 then throwError "image: {e}"
+    lambdaTelescope (← etaExpand args[2]!) fun xs body => do
+      let #[x] := xs | throwError "image of a non-unary function"
+      let y ← freshP "y"
+      withReader (fun c => { c with sets := (x.fvarId!, y) :: c.sets }) do
+        return .app "imgc" [.var y, ← lC body, ← lC args[3]!]
   | .const ``Classical.choose _ =>
     -- `Classical.choose (h : ∃ x, p x)` is `gch {x | p}`
     lambdaTelescope args[1]! fun xs body => do
@@ -181,7 +233,7 @@ MM0 term. -/
 def eqdFor : String → Option String
   | "im" => "imeqd" | "not" => "noteqd" | "an" => "aneqd" | "or" => "oreqd"
   | "iff" => "bieqd" | "wcel" => "wceleqd" | "eqs" => "eqseqd"
-  | "upc" => "upceqd" | "unc" => "unceqd" | "pwc" => "pwceqd" | "gch" => "gcheqd"
+  | "upc" => "upceqd" | "unc" => "unceqd" | "pwc" => "pwceqd" | "gch" => "gcheqd" | "ifc" => "ifceqd"
   | _ => none
 
 def isClass : M → Bool
@@ -211,6 +263,10 @@ partial def eqv (s : List (String × M × String)) (P Q : M) : PM String := do
     if x == y then return s!"(!! aleqd {x} {← eqv s P1 Q1})"
     let s' := (x, cv y, "(syl cveq anr)") :: s.map fun (v, C, p) => (v, C, s!"(anwl {p})")
     return s!"(!! cbvald {x} {y} {← eqv s' P1 Q1})"
+  | .app "imgc" [.var x, F1, A1], .app "imgc" [.var y, F2, A2] =>
+    if x == y then return s!"(!! imgceqd {x} {← eqv s F1 F2} {← eqv s A1 A2})"
+    let s' := (x, cv y, "(syl cveq anr)") :: s.map fun (v, C, p) => (v, C, s!"(anwl {p})")
+    return s!"(!! cbvimgcd {x} {y} {← eqv s' F1 F2} {← eqv s A1 A2})"
   | .app "ab" [.var x, P1], .app "ab" [.var y, Q1] =>
     if x == y then return s!"(!! abeqd {x} {← eqv s P1 Q1})"
     let s' := (x, cv y, "(syl cveq anr)") :: s.map fun (v, C, p) => (v, C, s!"(anwl {p})")
@@ -238,6 +294,8 @@ partial def issetPf (C : M) (w : String := "") : PM String := do
     let w' ← if w.isEmpty then freshP "w" else pure w
     return s!"(!! ax_gch1 {w'})"
   | .app "pwc" [A] => return s!"(ax_mp pwcsetc {← issetPf A})"
+  | .app "ifc" [_, A, B] => return s!"(ax_mp (ax_mp ifcset {← issetPf A}) {← issetPf B})"
+  | .app "imgc" [_, _, A] => return s!"(ax_mp imgcset {← issetPf A})"
   | _ => throwError "isset: unsupported class {C}"
 
 /-! ## Proofs -/
@@ -379,11 +437,11 @@ partial def lConst (c : Name) (args : Array Expr) (e : Expr) : PM Pf := do
   -- over-applied eliminators (the motive is a function type): split at the arity
   let arity : Option Nat := match c with
     | ``Eq.ndrec | ``Eq.rec | ``Or.casesOn | ``Or.elim | ``Exists.casesOn | ``Exists.elim
-    | ``And.casesOn | ``Eq.mpr | ``Eq.mp | ``False.elim | ``absurd | ``id
+    | ``And.casesOn | ``Eq.mpr | ``Eq.mp | ``False.elim | ``absurd | ``id | ``Iff.mp | ``Iff.mpr
     | ``Classical.choose_spec => some (match c with
       | ``Eq.ndrec | ``Eq.rec | ``Or.casesOn | ``Or.elim => 6
       | ``Exists.casesOn | ``Exists.elim | ``And.casesOn => 5
-      | ``Eq.mpr | ``Eq.mp | ``absurd => 4
+      | ``Eq.mpr | ``Eq.mp | ``absurd | ``Iff.mp | ``Iff.mpr => 4
       | ``Classical.choose_spec => 3
       | _ => 2)
     | _ => none
@@ -484,6 +542,10 @@ partial def lConst' (c : Name) (args : Array Expr) (e : Expr) : PM Pf := do
   | ``rfl, 2 | ``Eq.refl, 2 =>
     if ← isV (a 0) then let C ← lC (a 1); return { stmt := wceq C C, pf := "eqsidd" }
     let P ← lP (a 1); return { stmt := wb P P, pf := "biidd" }
+  | ``Ne.symm, 4 =>
+    let p ← lPf (a 3)
+    let .app "not" [.app "eqs" [x, y]] := p.stmt | throwError "Ne.symm of {p.stmt}"
+    return { stmt := wn (wceq y x), pf := s!"(mpbid (a1i (noteqi eqscomb)) {p.pf})" }
   | ``Eq.symm, 4 =>
     let p ← lPf (a 3)
     match p.stmt with
@@ -491,6 +553,67 @@ partial def lConst' (c : Name) (args : Array Expr) (e : Expr) : PM Pf := do
     | .app "iff" [x, y] => return { stmt := wb y x, pf := s!"(bicomd {p.pf})" }
     | s => throwError "Eq.symm of {s}"
   | ``propext, 3 => lPf (a 2)
+  -- conditionals: case split on the condition (`dite` in a proof, from `split`)
+  | ``dite, 5 | ``ite, 5 =>
+    unless ← Meta.isProp (a 0) do throwError "{c} at a non-propositional type in a proof"
+    let P ← lP (a 0)
+    let t ← lPf (a 3); let f ← lPf (a 4)
+    let C ← lP (a 1)
+    let t ← coerce t (wi C P); let f ← coerce f (wi (wn C) P)
+    return { stmt := P, pf := s!"(mpi em (eord {t.pf} {f.pf}))" }
+  -- the equation lemmas of `if` on `V`
+  | ``ite_eq_left, 6 | ``if_pos, 6 | ``dite_eq_left, 6 | ``dif_pos, 6
+  | ``ite_eq_right, 6 | ``if_neg, 6 | ``dite_eq_right, 6 | ``dif_neg, 6 =>
+    let pos := c == ``ite_eq_left || c == ``if_pos || c == ``dite_eq_left || c == ``dif_pos
+    let hc ← lPf (a 2)
+    let S ← lP (← inferType e)
+    let .app "eqs" [L, R] := S | throwError "{c}: {S}"
+    let .app "ifc" [C, _, _] := L | throwError "{c}: {L}"
+    let hc ← coerce hc (if pos then C else wn C)
+    let _ := R
+    return { stmt := S, pf := s!"(syl {if pos then "ifpos" else "ifneg"} {hc.pf})" }
+  | ``ite_eq_left_of_eq_true, 6 =>
+    let h ← lPf (a 5)
+    let S ← lP (← inferType e)
+    return { stmt := S, pf := s!"(syl ifpos (mpbird {h.pf} (a1i itru)))" }
+  | ``eq_true, 2 =>
+    let h ← lPf (a 1)
+    return { stmt := wb h.stmt wtru, pf := s!"(sylc bi3 (a1i (a1i itru)) (syl ax_1 {h.pf}))" }
+  | ``of_eq_true, 2 =>
+    let h ← lPf (a 1)
+    let .app "iff" [P, _] := h.stmt | throwError "of_eq_true of {h.stmt}"
+    return { stmt := P, pf := s!"(mpbird {h.pf} (a1i itru))" }
+  | ``eq_self, 2 =>
+    if ← isV (a 0) then
+      let A ← lC (a 1)
+      return { stmt := wb (wceq A A) wtru, pf := "(a1i (ibii (a1i itru) (a1i eqsid)))" }
+    let P ← lP (a 1)
+    return { stmt := wb (wb P P) wtru, pf := "(a1i (ibii (a1i itru) (a1i biid)))" }
+  | ``congrFun', 6 | ``congrFun, 6 =>
+    -- `congrFun' (congrArg f h) b` is `congrArg (fun x => f x b) h` (`f x` may
+    -- be a function of propositions, which do not quantify)
+    if (a 4).isAppOfArity ``congrArg 6 then
+      let ca := (a 4).getAppArgs
+      let f' := Expr.lam `x ca[0]! (mkApp (mkApp (ca[4]!.liftLooseBVars 0 1) (.bvar 0))
+        ((a 5).liftLooseBVars 0 1)) .default
+      return ← lConst' ``congrArg #[ca[0]!, ca[1]!, ca[2]!, ca[3]!, f', ca[5]!] e
+    -- `h : f = g` is pointwise (`A. x f x == g x`); instantiate it at `a`
+    let h ← lPf (a 4)
+    applyArgs h [a 5]
+  | ``Classical.em, 1 =>
+    let P ← lP (a 0)
+    return { stmt := wo P (wn P), pf := "(a1i em)" }
+  | ``congr, 8 =>
+    -- `f₁ a₁ = f₂ a₂` from `f₁ = f₂` (pointwise) and `a₁ = a₂`
+    let h1 ← applyArgs (← lPf (a 6)) [a 4]
+    let h2 ← lPf (a 7)
+    let .app "eqs" [S, T] := h2.stmt | throwError "congr of {h2.stmt}"
+    let G1 ← lC (mkApp (a 3) (a 4))
+    let G2 ← lC (mkApp (a 3) (a 5))
+    let G1' := match h1.stmt with | .app "eqs" [_, r] => r | _ => G1
+    let e ← eqvCong S T h2.pf G1' G2
+    let .app "eqs" [L, _] := h1.stmt | throwError "congr: {h1.stmt}"
+    return { stmt := wceq L G2, pf := s!"(eqstrd {h1.pf} {e})" }
   | ``id, 1 =>
     let P ← lP (a 0)
     return { stmt := wi P P, pf := "(a1i id)" }
@@ -537,7 +660,7 @@ partial def lConst' (c : Name) (args : Array Expr) (e : Expr) : PM Pf := do
       | .app "eqs" [S, T] | .app "iff" [S, T] => pure (S, T)
       | s => throwError "congrArg of {s}"
     lambdaTelescope (← etaExpand (a 4)) fun xs body => do
-      let #[x] := xs | throwError "congrArg of a non-unary function"
+      let #[x] := xs | throwError "congrArg of a non-unary function {a 4} : {← inferType (a 4)}"
       let nm ← freshP "w"
       let isSet ← isV (a 0)
       withReader (fun c => if isSet then { c with sets := (x.fvarId!, nm) :: c.sets }
@@ -562,17 +685,39 @@ partial def lConst' (c : Name) (args : Array Expr) (e : Expr) : PM Pf := do
         let e ← eqvRewrite S T h.pf B nm
         return { stmt := B.subst nm T, pf := s!"(mpbid {e} {m.pf})" }
   | _, _ =>
-    if c.getPrefix == `ConLeche.SetTheory || (`ConLeche).isPrefixOf c then
+    if c == `ConLeche.SetTheory.mem_image && args.size ≥ 3 then
+      -- the bridge's schema, at the lowered body of `f`
+      lambdaTelescope (← etaExpand (a 2)) fun xs body => do
+        let #[x] := xs | throwError "mem_image of a non-unary function"
+        let y ← freshP "y"
+        withReader (fun c => { c with sets := (x.fvarId!, y) :: c.sets }) do
+          let F ← lC body
+          let av ← freshP "a"; let zv ← freshP "z"
+          let S := wal av (wal zv (wb (wcel (cv zv) (.app "imgc" [.var y, F, cv av]))
+            (wex y (wa (wcel (cv y) (cv av)) (wceq (cv zv) F)))))
+          let p : Pf := { stmt := S, pf := s!"(a1i (! cl_mem_image {y} {av} {zv} $ {F} $))" }
+          applyArgs p (args.extract 3 args.size).toList
+    else if (`ConLeche).isPrefixOf c && !handPorted.contains c &&
+        (← isGeneric (← getConstInfo c).type) then
+      -- generic in a function or predicate: inline the proof (monomorphization)
+      let ci ← getConstInfo c
+      let some (.thmInfo t) := (← getEnv).find? c | throwError "{c}: generic, but not a theorem"
+      let lvls := e.getAppFn.constLevels!
+      lPf ((t.value.instantiateLevelParams ci.levelParams lvls).beta args)
+    else if c.getPrefix == `ConLeche.SetTheory || (`ConLeche).isPrefixOf c then
       -- a con-leche theorem: instantiate `V` and the instance
       let V := (← read).V
       let _ := V
       let base := mkAppN (.const c (← mkFreshLevelMVars (← getConstInfo c).numLevelParams)) (args.extract 0 2)
       let ty ← inferType base
       let S ← lP ty
-      let bs := binders S
+      let bs := (binders S).eraseDups
       let p : Pf := { stmt := S, pf := s!"(a1i (!! {mm0Name c} {" ".intercalate bs}))" }
       applyArgs p (args.extract 2 args.size).toList
-    else throwError "unsupported constant {c} with {args.size} arguments"
+    else match ← deltaExpand? e with
+      -- a definition (a `match` auxiliary, …): expand it
+      | some e' => lPf e'
+      | none => throwError "unsupported constant {c} with {args.size} arguments"
 
 /-- A proof of `G -> (B[S] <-> B[T])` from `hp : G -> S == T`, where `B`
 mentions the variable `x` (as `cv x`). -/
@@ -590,6 +735,9 @@ partial def eqvCong (S T : M) (hp : String) (P Q : M) : PM String := do
   | .app "al" [.var x, P1], .app "al" [.var y, Q1] =>
     if x == y then return s!"(!! aleqd {x} {← eqvCong S T hp P1 Q1})"
     throwError "eqvCong: renaming under a binder"
+  | .app "imgc" [.var x, F1, A1], .app "imgc" [.var y, F2, A2] =>
+    if x == y then return s!"(!! imgceqd {x} {← eqvCong S T hp F1 F2} {← eqvCong S T hp A1 A2})"
+    throwError "eqvCong: renaming under imgc"
   | .app "ab" [.var x, P1], .app "ab" [.var y, Q1] =>
     if x == y then return s!"(!! abeqd {x} {← eqvCong S T hp P1 Q1})"
     throwError "eqvCong: renaming under a binder"
@@ -618,9 +766,9 @@ def lowerTheorem (c : Name) : MetaM String := do
       let S ← lP body
       let pf ← lPf (v.beta vs)
       let pf ← coerce pf S
-      let bs := binders S
+      let bs := (binders S).eraseDups
       let bnd := if bs.isEmpty then "" else s!" \{{" ".intercalate bs}: nat}"
       return s!"theorem {mm0Name c}{bnd}:\n  $ {S} $ =\n'(trud {pf.pf});"
-    (go { V }).run' 0
+    (go { V, cache := ← IO.mkRef {} }).run' 0
 
 end Lower
