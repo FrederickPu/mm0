@@ -75,3 +75,25 @@ theorem upcv (a b: nat): $ upair a b == upc (cv a) (cv b) $ =
 theorem upcsetc (A B: set): $ isset A -> isset B -> isset (upc A B) $ =
 '(!! eex a @ !! eexd b @ exp @
     mpbii (mpbi (ax_mp isseteq upcv) upairset) (syl isseteq (upceqd anl anr)));
+
+theorem uncv (a: nat): $ suni a == unc (cv a) $ = '(!! abeqi y @ !! exeqi z @ aneq2i @ bicom elcv);
+theorem uncsetc (A: set): $ isset A -> isset (unc A) $ =
+'(!! eex a @ mpbii (mpbi (ax_mp isseteq uncv) suniset) (syl isseteq (unceqd id)));
+theorem pwcv (a: nat): $ power a == pwc (cv a) $ = '(!! abeqi y @ !! aleqi z @ imeq2i @ bicom elcv);
+theorem pwcsetc (A: set): $ isset A -> isset (pwc A) $ =
+'(!! eex a @ mpbii (mpbi (ax_mp isseteq pwcv) powerset) (syl isseteq (pwceqd id)));
+
+-- Hand-ported theorems (the compiler uses these instead of lowering con-leche's
+-- proof; Plan.md, L2): con-leche gets its empty set from `univChain`, which
+-- waits for `Nat`; here it is separation's.
+
+theorem cl_empty_exists {e0 z1: nat}: $ E. e0 A. z1 ~ cv z1 ee. cv e0 $ =
+'(mpbir (exeqi @ aleqi @ noteqi cvelcv) (!! emptyex e0 z1));
+
+--| Congruence of global choice (rewriting under `Classical.choose`).
+theorem gcheqd (h: $ G -> A == B $): $ G -> gch A == gch B $ = '(syl ax_gch3 h);
+--| `Classical.choose_spec`: a set equal to `gch {x | p}` satisfies `p`, if
+--| anything does.
+theorem gchab (y: nat) {x: nat} (p: wff x): $ E. x p -> cv y == gch {x | p} -> [y / x] p $ =
+'(sylbi (bitr (!! cbvexs x z) (exeqi @ bicom elab2)) @
+    syl6 (bi1i elab2) (! ax_gch2 y z $ {x | p} $));

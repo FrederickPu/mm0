@@ -150,11 +150,13 @@ vocabulary, and the compiler has to lower such proofs anyway. So the library is 
 
 **Choice (decided 2026-11-27).** con-leche uses Lean's `Classical.choice` over all of `V`
 (`schoice`, `empty`, the model of Lean's own choice in `Kernel/StdAxioms`), which no ZFC term
-expresses. So `tg.mm0` adds Hilbert's ε: `term eps {x} (ph: wff x): class` with `ax_eps1` (it is a
-set), `ax_eps2` (it satisfies `ph` when something does) and `ax_eps3` (extensionality).
-`Classical.choose` lowers to it directly, with no ε-elimination in the compiler. It is the
-first-order form of con-leche's own meta-level assumption, conservative over the rest
-(Hilbert's ε-theorem), and `TGModel` interprets it by `Classical.epsilon`, so `TGTheory` is
+expresses. So `tg.mm0` adds global choice: `term gch (A: class): class` with `ax_gch1` (it is a set),
+`ax_gch2` (a member of `A` when `A` has members) and `ax_gch3` (extensionality).
+`Classical.choose (h : ∃ x, p x)` lowers to `gch {x | p}`, with no ε-elimination in the
+compiler. (A first version was Hilbert's ε, binding `x` itself; but then α-variants of `eps x p`
+are not provably equal. `gch` binds nothing, so renaming is class abstraction's `cbvab`.) It
+is the first-order form of con-leche's own meta-level assumption, conservative over the rest
+(global choice over ZFC), and `TGModel` interprets it by `Classical.epsilon`, so `TGTheory` is
 still the only assumption.
 
 **Order.** Lowering `Derive` needs, by hand, only what its proofs are written in terms of:
@@ -269,6 +271,17 @@ theorem of the proof file. So modularization is about the proof side:
   slow on heavily shared terms, that is when the backlog's streaming checker is needed.
 
 ### L3: The compiler, core fragment
+- [x] First slice, `mm0-sanity/Lower` (`lake exe lower`), checked by `lower-check.sh` and
+      `tests/run.sh`: con-leche's `SetTheory`-level theorems. `V`-terms lower to classes (`cv x`,
+      the bridge's `upc`/`unc`/`pwc`, `gch {x | p}` for `Classical.choose`; con-leche's
+      definitions are expanded). Proofs lower in deduction form `G -> P`: hypotheses as
+      projections, λ as `exp`/`iald`, application as `mpd` or instantiation (`eale`, or `isset`
+      with `eexda`), the logical eliminators, `Eq.rec`/`Eq.mpr`/`congrArg` by congruence, and
+      `eqv` for α-renaming (every lowering picks fresh names; `eqv` reconciles them). All of
+      `Derive.Empty` and `Derive.Pair` (18 theorems; `empty_exists` hand-ported in the bridge)
+      verify against `tg.mm0`.
+- [ ] Theorems generic in `p : V → Prop` or `f : V → V` (`Derive.Sep`, `image`): inline their
+      proofs at each use (monomorphization); `img` with a class binder.
 - [ ] λ, Π, application, `let`, sorts and levels (monomorphized), definitional unfolding, β, η,
       proof irrelevance. Interpretation of a constant as an MM0 definition, and a set.mm proof
       that its value is a member of its type.

@@ -138,14 +138,14 @@ def tgEnv : Env := [
   .defn 22 [(.reg 1 [])] (0, []) (some ([1, 1, 1], (.app 3 [(.app 3 [(.app 3 [(.app 6 [(.var 1), (.app 0 [(.app 9 [(.var 1), (.var 0)]), (.app 6 [(.var 2), (.app 0 [(.app 9 [(.var 2), (.var 1)]), (.app 9 [(.var 2), (.var 0)])])])])]), (.app 6 [(.var 1), (.app 0 [(.app 9 [(.var 1), (.var 0)]), (.app 6 [(.var 2), (.app 0 [(.app 17 [(.var 2), (.var 1)]), (.app 9 [(.var 2), (.var 0)])])])])])]), (.app 6 [(.var 1), (.app 0 [(.app 9 [(.var 1), (.var 0)]), (.app 7 [(.var 3), (.app 3 [(.app 9 [(.var 3), (.var 0)]), (.app 6 [(.var 2), (.app 0 [(.app 17 [(.var 2), (.var 1)]), (.app 9 [(.var 2), (.var 3)])])])])])])])]), (.app 6 [(.var 1), (.app 0 [(.app 17 [(.var 1), (.var 0)]), (.app 4 [(.app 21 [(.var 1), (.var 0)]), (.app 9 [(.var 1), (.var 0)])])])])]))),
   -- axiom ax_groth
   .ax [(.bound 1), (.reg 1 [])] [] (.app 7 [(.var 0), (.app 3 [(.app 9 [(.var 1), (.var 0)]), (.app 22 [(.var 0)])])]),
-  -- term eps
-  .term 23 [(.bound 1), (.reg 0 [0])] (2, []),
-  -- axiom ax_eps1
-  .ax [(.bound 1), (.bound 1), (.reg 0 [0])] [] (.app 7 [(.var 1), (.app 14 [(.app 15 [(.var 1)]), (.app 23 [(.var 0), (.var 2)])])]),
-  -- axiom ax_eps2
-  .ax [(.bound 1), (.reg 1 []), (.reg 0 [0])] [] (.app 0 [(.app 7 [(.var 0), (.var 2)]), (.app 0 [(.app 14 [(.app 15 [(.var 1)]), (.app 23 [(.var 0), (.var 2)])]), (.app 11 [(.var 1), (.var 0), (.var 2)])])]),
-  -- axiom ax_eps3
-  .ax [(.bound 1), (.reg 0 [0]), (.reg 0 [0])] [] (.app 0 [(.app 6 [(.var 0), (.app 2 [(.var 1), (.var 2)])]), (.app 14 [(.app 23 [(.var 0), (.var 1)]), (.app 23 [(.var 0), (.var 2)])])])
+  -- term gch
+  .term 23 [(.reg 2 [])] (2, []),
+  -- axiom ax_gch1
+  .ax [(.bound 1), (.reg 2 [])] [] (.app 7 [(.var 0), (.app 14 [(.app 15 [(.var 0)]), (.app 23 [(.var 1)])])]),
+  -- axiom ax_gch2
+  .ax [(.reg 1 []), (.bound 1), (.reg 2 [])] [] (.app 0 [(.app 7 [(.var 1), (.app 13 [(.var 1), (.var 2)])]), (.app 0 [(.app 14 [(.app 15 [(.var 0)]), (.app 23 [(.var 2)])]), (.app 13 [(.var 0), (.var 2)])])]),
+  -- axiom ax_gch3
+  .ax [(.reg 2 []), (.reg 2 [])] [] (.app 0 [(.app 14 [(.var 0), (.var 1)]), (.app 14 [(.app 23 [(.var 0)]), (.app 23 [(.var 1)])])])
 ]
 
 end MM0

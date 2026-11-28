@@ -51,12 +51,13 @@ def wtgu (u: set) {.y .z .p: set}: wff =
 --| Tarski–Grothendieck: every set is a member of a Grothendieck universe.
 axiom ax_groth {u: set} (a: set): $ E. u (a es. u /\ wtgu u) $;
 
---| Hilbert's choice operator: `eps. x ph` is a set satisfying `ph` when some
---| set does. This is con-leche's meta-level choice (Lean's
---| `Classical.choice`, from which it derives its global selector `schoice`),
---| in first-order form; `Classical.choose` lowers to it. It is conservative
---| over the rest (Hilbert's epsilon theorem).
-term eps {x: set} (ph: wff x): class; prefix eps: $eps.$ prec max;
-axiom ax_eps1 {x y: set} (ph: wff x): $ E. y y = eps. x ph $;
-axiom ax_eps2 {x: set} (y: set) (ph: wff x): $ E. x ph -> y = eps. x ph -> [y / x] ph $;
-axiom ax_eps3 {x: set} (ph ps: wff x): $ A. x (ph <-> ps) -> eps. x ph = eps. x ps $;
+--| Global choice: `gch A` is a set, a member of `A` when `A` has members.
+--| This is con-leche's meta-level choice (Lean's `Classical.choice`, from
+--| which it derives its global selector `schoice`) in first-order form;
+--| `Classical.choose (h : E. x p)` lowers to `gch {x | p}`. It binds no
+--| variable, so renaming inside `{x | p}` is class abstraction's. It is
+--| conservative over the rest (global choice over ZFC).
+term gch (A: class): class;
+axiom ax_gch1 {y: set} (A: class): $ E. y y = gch A $;
+axiom ax_gch2 (y: set) {x: set} (A: class): $ E. x x ec. A -> y = gch A -> y ec. A $;
+axiom ax_gch3 (A B: class): $ A = B -> gch A = gch B $;
