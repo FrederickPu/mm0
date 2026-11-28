@@ -91,7 +91,8 @@ theorem cl_empty_exists {e0 z1: nat}: $ E. e0 A. z1 ~ cv z1 ee. cv e0 $ =
 '(mpbir (exeqi @ aleqi @ noteqi cvelcv) (!! emptyex e0 z1));
 
 --| Congruence of global choice (rewriting under `Classical.choose`).
-theorem gcheqd (h: $ G -> A == B $): $ G -> gch A == gch B $ = '(syl ax_gch3 h);
+theorem gcheqd (G: wff) (A B: set) (h: $ G -> A == B $): $ G -> gch A == gch B $ = '(syl ax_gch3 h);
+do (apply (register-eqd 'gch) '(gcheqd));
 --| `Classical.choose_spec`: a set equal to `gch {x | p}` satisfies `p`, if
 --| anything does.
 theorem gchab (y: nat) {x: nat} (p: wff x): $ E. x p -> cv y == gch {x | p} -> [y / x] p $ =
@@ -114,9 +115,10 @@ theorem ifcset (p: wff) (A B: set): $ isset A -> isset B -> isset (ifc p A B) $ 
 
 local def imgc {y: nat} (F: set y) (A: set) {.z: nat}: set =
   $ {z | E. y (y e. A /\ cv z == F)} $;
-theorem imgceqd {y: nat} (G: wff) (F1 F2: set y) (A1 A2: set)
+theorem imgceqd (G: wff) {y: nat} (F1 F2: set y) (A1 A2: set)
   (h1: $ G -> F1 == F2 $) (h2: $ G -> A1 == A2 $): $ G -> imgc y F1 A1 == imgc y F2 A2 $ =
 '(!! abeqd z @ !! exeqd y @ aneqd (syl eleq2 h2) (syl eqseq2 h1));
+do (apply (register-eqd 'imgc) '(imgceqd));
 theorem imgcv {y: nat} (F: set y) (a: nat): $ img y F a == imgc y F (cv a) $ =
 '(!! abeqi z @ exeqi @ aneq1i @ bicom elcv);
 theorem imgcset {y: nat} (F: set y) (A: set): $ isset A -> isset (imgc y F A) $ =
@@ -130,3 +132,30 @@ theorem cbvimgcd {x y: nat} (G: wff) (F1: set x) (F2: set y) (A1 A2: set)
   (h1: $ G /\ x = y -> F1 == F2 $) (h2: $ G -> A1 == A2 $):
   $ G -> imgc x F1 A1 == imgc y F2 A2 $ =
 '(!! abeqd z @ !! cbvexd x y @ aneqd (bitrd (syl eleq1 anr) (syl eleq2 (anwl h2))) (syl eqseq2 h1));
+
+--| A schematic function, once concrete: `S[a / x] A` is `A` with `a` for `x`.
+theorem sbsie {x: nat} (a: nat) (A: set x) (B: set) (e: $ x = a -> A == B $): $ S[a / x] A == B $ =
+'(!! eqri z @ bitr elsbs @ sbe @ syl eleq2 e);
+
+--| Class substitution into a schematic predicate: `p` at the class `A` (a set,
+--| when `A` is one).
+local def sbc {y .w: nat} (A: set y) (p: wff y): wff y = $ E. w (cv w == A /\ [w / y] p) $;
+theorem sbceqd {y: nat} (G: wff y) (A B: set y) (p: wff y) (h: $ G -> A == B $):
+  $ G -> (sbc y A p <-> sbc y B p) $ = '(!! exeqd w @ aneq1d @ syl eqseq2 h);
+theorem sbccv {y: nat} (a: nat) (p: wff y): $ sbc y (cv a) p <-> [a / y] p $ =
+'(bitr (!! exeqi w @ aneq1i cveqb) @ bitr3 dfsb3 @ sbe sbeq1);
+
+--| A schematic function on `V` is set-valued (a Lean `f : V -> V` is): so is
+--| each of its values.
+theorem sbsset {y: nat} (t: nat) (F: set y) (h: $ A. y isset F $): $ isset (S[t / y] F) $ =
+'(mpbi (sbeh (!! nfex _ w @ nfeqs (!! nfab _ z nfv) nfsbs1) (syl isseteq sbsq))
+    (mpbir dfsb2 (alimi ax_1 h)));
+--| Congruence of `S[a / x] A` in `a`, closed (so a context mentioning `x` can use
+--| it through `syl`).
+theorem sbseq1c {x: nat} (a b: nat) (A: set x): $ a = b -> S[a / x] A == S[b / x] A $ =
+'(!! sbseq1d x id);
+
+--| Sethood transported along a class equality (used with the definitional
+--| equality of a lowered definition and its body).
+theorem issetqi (A B: set) (h: $ A == B $) (p: $ isset B $): $ isset A $ =
+'(mpbir (ax_mp isseteq h) p);

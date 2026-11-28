@@ -60,12 +60,12 @@ def main (args : List String) : IO UInt32 := do
         let some (.thmInfo _) := env.find? n | continue
         if n.isInternal then continue
         if handPorted.contains n then IO.eprintln s!"hand {n}"; continue
-        let gen ← ((isGeneric (env.find? n).get!.type).run' {} {} |>.toIO { fileName := "", fileMap := default } { env }).toBaseIO
-        if let .ok (true, _) := gen then IO.eprintln s!"gen  {n} (inlined at its uses)"; continue
         IO.eprintln s!"try  {n}"
         match ← runThm env n with
-        | .ok s => IO.println s; IO.println ""; good := good + 1; IO.eprintln s!"ok   {n}"
-        | .error e => bad := bad + 1; IO.eprintln s!"FAIL {n}: {(e.take 300).toString}"
+        | .ok s =>
+          for d in ← takePendingDefs do IO.println d; IO.println ""
+          IO.println s; IO.println ""; good := good + 1; IO.eprintln s!"ok   {n}"
+        | .error e => bad := bad + 1; IO.eprintln s!"FAIL {n}: {(e.take 150).toString} … {(e.drop (e.length - 400)).toString}"
       IO.eprintln s!"{m}: {good} lowered, {bad} failed"
     return 0
   for a in names do
@@ -80,6 +80,8 @@ def main (args : List String) : IO UInt32 := do
       else
         IO.eprintln s!"try  {n}"
         match ← runThm env n with
-        | .ok s => IO.println s
+        | .ok s =>
+          for d in ← takePendingDefs do IO.println d; IO.println ""
+          IO.println s
         | .error e => IO.eprintln s!"{a}: {e}"; ok := false
   return if ok then 0 else 1

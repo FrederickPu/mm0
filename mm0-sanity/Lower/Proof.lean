@@ -39,8 +39,17 @@ structure PCtx where
   context) is always the same MM0 expression: fewer bound variables (MM0
   allows 55 per theorem) and fewer renamings -/
   cache : IO.Ref (Std.HashMap (Expr × Bool) M)
+  /-- auxiliary theorems (large subproofs, extracted so that their internal
+  bound variables count against their own MM0 limit of 55), and the name stem -/
+  aux : IO.Ref (Array String)
+  auxBase : String := "aux"
   sets : List (FVarId × String) := []
   props : List (FVarId × String) := []
+  /-- schematic variables: a predicate or function on `V` (with the bound
+  variable it depends on), or a proposition variable -/
+  schemas : List (FVarId × String × Option String) := []
+  /-- the class parameters of a definition being lowered -/
+  cvars : List (FVarId × String) := []
   hyps : Array (FVarId × M) := #[]
 
 abbrev PM := ReaderT PCtx (StateRefT Nat MetaM)
@@ -64,6 +73,32 @@ def isV (ty : Expr) : PM Bool := do
 def isProof (t : Expr) : PM Bool := do
   try Meta.isProof t catch _ => return false
 
+/-- A con-leche definition lowered to an MM0 `local def`: its MM0 name, its
+parameters (name, and whether it is a class) and its body. -/
+structure DefInfo where
+  name : String
+  /-- the MM0 parameters, with their kind: `cls`, `wff`, `bnd` (the bound
+  variable of a function parameter), `fcls`/`fwff` (a function or predicate) -/
+  params : Array (String × String)
+  /-- the Lean parameters' kinds: `cls`, `wff`, or `fn` (two MM0 parameters) -/
+  leanKinds : Array String := #[]
+  body : M
+  deriving Inhabited
+
+/-- The definitions lowered so far (by Lean name and by MM0 name), and the
+declarations not yet printed. -/
+structure DefReg where
+  byLean : Std.HashMap Name DefInfo := {}
+  byName : Std.HashMap String DefInfo := {}
+  pending : Array String := #[]
+  deriving Inhabited
+
+initialize defRegistry : IO.Ref DefReg ← IO.mkRef {}
+
+/-- The declarations of the definitions lowered since the last call. -/
+def takePendingDefs : IO (Array String) :=
+  defRegistry.modifyGet fun r => (r.pending, { r with pending := #[] })
+
 /-- Is a theorem generic in a function or predicate on `V` (a binder of
 function type that is not a hypothesis)? Such theorems are inlined at each use. -/
 def isGeneric (ty : Expr) : MetaM Bool :=
@@ -72,12 +107,47 @@ def isGeneric (ty : Expr) : MetaM Bool :=
     -- a function or predicate on `V`, or a proposition variable
     return (t.isForall && !(← Meta.isProp t)) || t.isProp
 
+/-- The cache key of an expression: proof arguments of `Classical.choose` (and
+of the branches of `dite`, through it) do not affect lowering, so they are
+erased. -/
+def cacheKey (e : Expr) : Expr :=
+  e.replace fun s =>
+    if s.isAppOfArity ``Classical.choose 3 then
+      some (mkApp3 s.getAppFn s.appFn!.appFn!.appArg! s.appFn!.appArg! (mkConst `proof))
+    else none
+
+/-- A bare variable that is a bound argument (not a schematic variable). -/
+def isBoundArg (v : String) : Bool :=
+  !(v.startsWith "p" || v.startsWith "F" || v.startsWith "P")
+
+/-- The bound variables of a statement, in order (for `!!`). -/
+partial def binders : M → List String
+  | .app "al" [.var x, b] | .app "ex" [.var x, b] | .app "ab" [.var x, b] => x :: binders b
+  | .app "sb" [a, .var y, p] | .app "sbs" [a, .var y, p] => binders a ++ y :: binders p
+  | .app "sbc" [.var y, A, p] => binders A ++ y :: binders p
+  | .app "imgc" [.var y, F, A] => y :: binders F ++ binders A
+  -- a lowered definition's bound arguments: its bare variables that are not
+  -- schematic (`p…`, `F…`, `P…`)
+  | .app f as =>
+    if f.startsWith "dc_" || f.startsWith "dw_" then
+      as.foldl (fun acc a => match a with
+        | .var v => if isBoundArg v then acc ++ [v] else acc
+        | _ => acc ++ binders a) []
+    else as.foldl (fun acc a => acc ++ binders a) []
+  | .var _ => []
+
 /-! ## Expressions -/
 
-def classHeads : List String := ["cv", "upc", "unc", "pwc", "gch", "ab", "imgc"]
+def classHeads : List String := ["cv", "upc", "unc", "pwc", "gch", "ab", "imgc", "ifc", "sbs"]
 
 /-- Substitute `r` for the variable `x` (as `cv x`, and as a bare variable). -/
 partial def M.subst : M → String → M → M
+  -- a compound class into `[t / y] p`: class substitution `sbc`
+  | .app "sb" [.var t, y, p], x, r =>
+    if t == x then (match r with
+      | .app "cv" [v] => .app "sb" [v, y, p]
+      | _ => .app "sbc" [y, r, p])
+    else .app "sb" [.var t, y, M.subst p x r]
   | .app "cv" [.var y], x, r => if y == x then r else .app "cv" [.var y]
   | .var y, x, r => if y == x then (match r with | .app "cv" [v] => v | _ => .var y) else .var y
   | .app f as, x, r => .app f (as.map (M.subst · x r))
@@ -99,6 +169,11 @@ partial def M.rename (x y : String) : M → M
   | .var z => .var (if z == x then y else z)
   | .app f as => .app f (as.map (M.rename x y))
 
+/-- A definition's body at MM0 arguments. -/
+partial def DefInfo.inst (d : DefInfo) (as : List M) : M :=
+  (d.params.toList.zip as).foldl (init := d.body) fun b ((n, k), a) =>
+    if k == "bnd" then (match a with | .var y => M.rename n y b | _ => b) else b.substVar n a
+
 /-- Rename every bound variable to a fresh one. -/
 partial def M.freshen (fresh : String → StateRefT Nat MetaM String) : M → StateRefT Nat MetaM M
   | .app f [.var x, b] =>
@@ -111,19 +186,19 @@ partial def M.freshen (fresh : String → StateRefT Nat MetaM String) : M → St
 
 mutual
 partial def lP (e : Expr) : PM M := do
-  let e ← instantiateMVars e
+  let e := (← instantiateMVars e).headBeta
   let r := (← read).cache
-  if let some m := (← r.get)[(e, true)]? then return m
+  if let some m := (← r.get)[(cacheKey e, true)]? then return m
   let m ← lPRaw e
-  r.modify (·.insert (e, true) m)
+  r.modify (·.insert (cacheKey e, true) m)
   return m
 
 partial def lC (e : Expr) : PM M := do
-  let e ← instantiateMVars e
+  let e := (← instantiateMVars e).headBeta
   let r := (← read).cache
-  if let some m := (← r.get)[(e, false)]? then return m
+  if let some m := (← r.get)[(cacheKey e, false)]? then return m
   let m ← lCRaw e
-  r.modify (·.insert (e, false) m)
+  r.modify (·.insert (cacheKey e, false) m)
   return m
 
 partial def lPRaw (e : Expr) : PM M := do
@@ -174,13 +249,101 @@ partial def lPRaw (e : Expr) : PM M := do
   | .fvar id, 0 =>
     match (← read).props.lookup id with
     | some x => return .var x
-    | none => throwError "free variable is not a proposition: {e}"
+    | none => match (← read).schemas.lookup id with
+      | some (p, none) => return .var p
+      | _ => throwError "free variable is not a proposition: {e}"
+  | .fvar id, 1 =>
+    -- a schematic predicate applied to a set: MM0's substitution `[t / y] p`
+    match (← read).schemas.lookup id with
+    | some (p, some y) =>
+      match ← lC args[0]! with
+      | .app "cv" [.var t] => return .app "sb" [.var t, .var y, .var p]
+      | C => return .app "sbc" [.var y, C, .var p]
+    | _ => throwError "unsupported application of a free variable: {e}"
   | .const c _, _ =>
-    -- con-leche's propositional definitions are expanded
+    -- con-leche's propositional definitions are MM0 definitions (or, if
+    -- higher-order, expanded)
+    if let some d ← ensureDef c fn.constLevels! then
+      let as := dropUnivInst args
+      if let some ms ← defArgs d as then return .app d.name ms
     match ← deltaExpand? e with
     | some e' => lP e'
     | none => throwError "unsupported proposition: {e}"
   | _, _ => throwError "unsupported proposition: {e}"
+
+/-- Lower a con-leche definition to an MM0 `local def` (once), if its
+parameters are sets and propositions: `dc_…` for a class, `dw_…` for a
+formula. Higher-order definitions return `none` (they are expanded). -/
+partial def ensureDef (c : Name) (lvls : List Level) : PM (Option DefInfo) := do
+  if let some d := (← defRegistry.get).byLean[c]? then return some d
+  unless (`ConLeche).isPrefixOf c do return none
+  let some (.defnInfo d) := (← getEnv).find? c | return none
+  let v := d.value.instantiateLevelParams d.levelParams lvls
+  lambdaTelescope v fun xs body => do
+    if xs.size < 2 then return none
+    unless (← inferType xs[1]!).isAppOf `ConLeche.SetTheory do return none
+    let mut ps : Array (String × String) := #[]
+    let mut lk : Array String := #[]
+    let mut cvs : List (FVarId × String) := []
+    let mut pvs : List (FVarId × String) := []
+    let mut sch : List (FVarId × String × Option String) := []
+    for x in xs.extract 2 xs.size do
+      let t ← inferType x
+      if ← isDefEq t xs[0]! then
+        let n := s!"F{ps.size}"; ps := ps.push (n, "cls"); lk := lk.push "cls"; cvs := (x.fvarId!, n) :: cvs
+      else if t.isProp then
+        let n := s!"P{ps.size}"; ps := ps.push (n, "wff"); lk := lk.push "wff"; pvs := (x.fvarId!, n) :: pvs
+      else if let .forallE _ dom cod _ := t then
+        unless ← isDefEq dom xs[0]! do return none
+        let y := s!"yp{ps.size}"
+        let cls := !cod.isProp
+        let n := s!"{if cls then "F" else "p"}{ps.size + 1}"
+        ps := ps.push (y, "bnd") |>.push (n, if cls then "fcls" else "fwff"); lk := lk.push "fn"
+        sch := (x.fvarId!, n, some y) :: sch
+      else return none
+    let isProp := (← inferType body).isProp
+    let cache ← IO.mkRef {}
+    let sub := fun (ctx : PCtx) => { ctx with V := xs[0]!, sets := [], props := pvs, schemas := sch, hyps := #[], cvars := cvs, cache }
+    let B ← withReader sub (if isProp then lP body else lC body)
+    let stem := ((c.toString.replace "ConLeche.SetTheory." "").replace "ConLeche." "").replace "." "_"
+    let name := (if isProp then "dw_" else "dc_") ++ stem
+    let bnds := ps.toList.filterMap fun (n, k) => if k == "bnd" then some n else none
+    let dummies := (binders B).eraseDups.filter (!bnds.contains ·)
+    let pdecl := String.join (ps.toList.zipIdx.map fun ((n, k), i) => match k with
+      | "cls" => s!" ({n}: set)" | "wff" => s!" ({n}: wff)" | "bnd" => s!" \{{n}: nat}"
+      | _ => s!" ({n}: {if k == "fcls" then "set" else "wff"} {(ps[i - 1]!).1})")
+    let dd := if dummies.isEmpty then "" else s!" \{{" ".intercalate (dummies.map ("." ++ ·))}: nat}"
+    let ann := if ps.isEmpty then "" else "@_ "
+    let text := s!"{ann}local def {name}{pdecl}{dd}: {if isProp then "wff" else "set"} =\n  $ {B} $;"
+    let di : DefInfo := { name, params := ps, leanKinds := lk, body := B }
+    defRegistry.modify fun r =>
+      { r with byLean := r.byLean.insert c di, byName := r.byName.insert name di, pending := r.pending.push text }
+    return some di
+
+/-- The MM0 arguments of a lowered definition at the Lean arguments `as` (a
+function argument gives its bound variable and its body). -/
+partial def defArgs (d : DefInfo) (as : Array Expr) : PM (Option (List M)) := do
+  if as.size != d.leanKinds.size then return none
+  let mut out : Array M := #[]
+  for (a, k) in as.zip d.leanKinds do
+    match k with
+    | "cls" => out := out.push (← lC a)
+    | "wff" => out := out.push (← lP a)
+    | _ =>
+      let r ← lambdaTelescope (← etaExpand a) fun ys body => do
+        let #[yv] := ys | return none
+        let y ← freshP "y"
+        withReader (fun c => { c with sets := (yv.fvarId!, y) :: c.sets }) do
+          let b ← if (← inferType body).isProp then lP body else lC body
+          return some (y, b)
+      let some (y, b) := r | return none
+      -- `fun y => f y` for a schematic `f`: the schema itself (eta)
+      match b with
+      | .app "sbs" [.var t, .var ys, F] | .app "sb" [.var t, .var ys, F] =>
+        if t == y && F matches .var _ then out := out.push (.var ys) |>.push F
+        else out := out.push (.var y) |>.push b
+      | _ => out := out.push (.var y) |>.push b
+  return some out.toList
 
 partial def lCRaw (e : Expr) : PM M := do
   let e := (← instantiateMVars e).headBeta
@@ -189,6 +352,17 @@ partial def lCRaw (e : Expr) : PM M := do
   match fn with
   | .mdata _ b => lC (mkAppN b args)
   | .fvar id =>
+    if let some X := (← read).cvars.lookup id then
+      unless args.isEmpty do throwError "applied class parameter: {e}"
+      return .var X
+    if args.size == 1 then
+      -- a schematic function applied to a set: `S[t / y] F`
+      match (← read).schemas.lookup id with
+      | some (f, some y) =>
+        match ← lC args[0]! with
+        | .app "cv" [.var t] => return .app "sbs" [.var t, .var y, .var f]
+        | C => throwError "schematic function at a compound term {C}"
+      | _ => throwError "applied free variable: {e}"
     unless args.isEmpty do throwError "applied free variable: {e}"
     match (← read).sets.lookup id with
     | some x => return cv x
@@ -219,7 +393,11 @@ partial def lCRaw (e : Expr) : PM M := do
     match opTable.lookup c with
     | some t => return .app t (← (dropUnivInst args).toList.mapM lC)
     | none =>
-      -- con-leche's definitions are expanded
+      -- con-leche's definitions are MM0 definitions (or, if higher-order,
+      -- expanded)
+      if let some d ← ensureDef c fn.constLevels! then
+        let as := dropUnivInst args
+        if let some ms ← defArgs d as then return .app d.name ms
       match ← deltaExpand? e with
       | some e' => lC e'
       | none => throwError "unsupported set constant {c}"
@@ -236,9 +414,57 @@ def eqdFor : String → Option String
   | "upc" => "upceqd" | "unc" => "unceqd" | "pwc" => "pwceqd" | "gch" => "gcheqd" | "ifc" => "ifceqd"
   | _ => none
 
+/-- The congruence lemma of a term, including the lowered definitions
+(`derive-eq` names them `{name}eqd`). -/
+def eqdForM (f : String) : IO (Option String) := do
+  if let some l := eqdFor f then return some l
+  if let some d := (← defRegistry.get).byName[f]? then
+    if d.params.size > 0 then return some s!"{f}eqd"
+  return none
+
 def isClass : M → Bool
-  | .app f _ => classHeads.contains f
-  | .var _ => false
+  | .app f _ => classHeads.contains f || f.startsWith "dc_"
+  -- schematic class variables are named `F…` (`introBinders`); set variables
+  -- only occur under `cv`
+  | .var n => n.startsWith "F"
+
+mutual
+/-- One reduction step of a substitution `[t / y] B` or `S[t / y] B` whose body
+is concrete (or which substitutes `y` for itself): the result, and a closed
+proof of `P <-> result` (or `P == result`). A body that is a schematic
+variable cannot be reduced. -/
+partial def sbStep (P : M) : PM (Option (M × String)) := do
+  match P with
+  | .app "sb" [.var t, .var y, B] =>
+    if t == y then return some (B, "sbid")
+    if B matches .var _ then return none
+    let Bt := B.subst y (cv t)
+    let e ← eqv [(y, cv t, "cveq")] B Bt
+    return some (Bt, s!"(! sbe {y} {t} $ {B} $ $ {Bt} $ {e})")
+  | .app "sbs" [.var t, .var y, B] =>
+    if t == y then return some (B, "sbsid")
+    if B matches .var _ then return none
+    let Bt := B.subst y (cv t)
+    let e ← eqv [(y, cv t, "cveq")] B Bt
+    return some (Bt, s!"(! sbsie {y} {t} $ {B} $ $ {Bt} $ {e})")
+  | _ => return none
+
+/-- Unfold a lowered definition. -/
+partial def unfoldDef (P : M) : PM (Option M) := do
+  let .app f as := P | return none
+  let some d := (← defRegistry.get).byName[f]? | return none
+  let B := d.inst as
+  -- the declared dummy names: mm0-rs unfolds a definition with them
+  return some B
+
+/-- The variable-like names in a proof text (a letter stem and a number). -/
+partial def pfNames (s : String) : List String :=
+  -- one pass over the text
+  let (set, cur) := s.foldl (init := ((∅ : Std.HashSet String), "")) fun (set, cur) c =>
+    if c.isAlphanum then (set, cur.push c)
+    else (if cur.length > 1 && cur.front.isLower && cur.back.isDigit then set.insert cur else set, "")
+  let set := if cur.length > 1 && cur.front.isLower && cur.back.isDigit then set.insert cur else set
+  set.toList
 
 /-- `eqv s P Q`: a proof of `H -> (P <-> Q)` (or `H -> P == Q` for classes),
 where each `(x, C, p)` in `s` says that `p` proves `H -> cv x == C`, and `Q` is
@@ -246,6 +472,31 @@ where each `(x, C, p)` in `s` says that `p` proves `H -> cv x == C`, and `Q` is
 partial def eqv (s : List (String × M × String)) (P Q : M) : PM String := do
   if P == Q && (P.vars.all fun v => !(s.any (·.1 == v))) then
     return if isClass P then "eqsidd" else "biidd"
+  -- reduce a substitution into a concrete body first, on either side
+  if let some (P', pr) ← sbStep P then
+    let r ← eqv s P' Q
+    return if isClass P then s!"(eqstrd (a1i {pr}) {r})" else s!"(bitrd (a1i {pr}) {r})"
+  if let some (Q', pr) ← sbStep Q then
+    let r ← eqv s P Q'
+    return if isClass Q then s!"(eqstr4d {r} (a1i {pr}))" else s!"(bitr4d {r} (a1i {pr}))"
+  match P, Q with
+  -- a lowered definition against something else: unfold it (mm0-rs
+  -- unfolds definitions, so the proof is the same)
+  | .app f _, .app g _ =>
+    if f != g then
+      if let some P' ← unfoldDef P then return ← eqv s P' Q
+      if let some Q' ← unfoldDef Q then return ← eqv s P Q'
+    -- the same definition with different bound arguments: unfold both
+    if f == g && P != Q then
+      if let some d := (← defRegistry.get).byName[f]? then
+        if d.params.any (·.2 == "bnd") then
+          if let (.app _ as, .app _ bs) := (P, Q) then
+            let differ := (d.params.toList.zip (as.zip bs)).any fun ((_, k), (a, b)) => k == "bnd" && a != b
+            if differ then return ← eqv s (d.inst as) (d.inst bs)
+    eqvApp s P Q
+  | _, _ => eqvApp s P Q
+
+partial def eqvApp (s : List (String × M × String)) (P Q : M) : PM String := do
   match P, Q with
   | .app "im" [A, F], .app "not" [B] =>
     if F == wfal then return s!"(bitrd {← eqv s (wi A wfal) (wi B wfal)} (a1i imfal))"
@@ -253,11 +504,41 @@ partial def eqv (s : List (String × M × String)) (P Q : M) : PM String := do
   | .app "not" [A], .app "im" [B, F] =>
     if F == wfal then return s!"(bitr4d {← eqv s (wn A) (wn B)} (a1i imfal))"
     throwError "eqv: {P} vs {Q}"
+  -- class substitution: congruence in the class, and `sbc (cv t) y p` is
+  -- `[t / y] p` (`sbccv`)
+  | .app "sbc" [.var y, A, p0], .app "sbc" [.var y', B, p1] =>
+    if y != y' || p0 != p1 then throwError "eqv: {P} vs {Q}"
+    return s!"(!! sbceqd {y} {← eqv s A B})"
+  | .app "sb" [.var t, .var y, p0], .app "sbc" [.var y', C, p1] =>
+    if y != y' || p0 != p1 then throwError "eqv: {P} vs {Q}"
+    return s!"(bitrd (a1i (bicom sbccv)) (!! sbceqd {y} {← eqv s (cv t) C}))"
+  | .app "sbc" [.var y, C, p0], .app "sb" [.var t, .var y', p1] =>
+    if y != y' || p0 != p1 then throwError "eqv: {P} vs {Q}"
+    return s!"(bitrd (!! sbceqd {y} {← eqv s C (cv t)}) (a1i sbccv))"
+  -- a substitution into a schematic variable itself: congruence in the
+  -- substituted set
+  | .app "sbs" [.var t, .var y, .var F], .app "sbs" [.var t', .var y', .var F'] =>
+    if y != y' || F != F' then throwError "eqv: {P} vs {Q}"
+    if t == t' then return "eqsidd"
+    match s.find? (·.1 == t) with
+    | some (_, .app "cv" [.var u], p) =>
+      if u == t' then return s!"(syl (!! sbseq1c {y}) {if p == "cveq" then "id" else s!"(syl cvinj {p})"})"
+      throwError "eqv: {P} vs {Q}"
+    | _ => throwError "eqv: {P} vs {Q}"
+  | .app "sb" [.var t, .var y, .var p0], .app "sb" [.var t', .var y', .var p1] =>
+    if y != y' || p0 != p1 then throwError "eqv: {P} vs {Q}"
+    if t == t' then return "biidd"
+    match s.find? (·.1 == t) with
+    | some (_, .app "cv" [.var u], p) =>
+      if u == t' then return s!"(syl (!! sbeq1 {y}) {if p == "cveq" then "id" else s!"(syl cvinj {p})"})"
+      throwError "eqv: {P} vs {Q}"
+    | _ => throwError "eqv: {P} vs {Q}"
   | .app "cv" [.var x], _ =>
     match s.find? (·.1 == x) with
     | some (_, C, p) =>
       if C == Q then return p
-      throwError "eqv: {x} is replaced by {C}, not {Q}"
+      -- the same up to unfolding and renaming
+      return s!"(eqstrd {p} (a1i (trud {← eqv [] C Q})))"
     | none => if P == Q then return "eqsidd" else throwError "eqv: {P} vs {Q}"
   | .app "al" [.var x, P1], .app "al" [.var y, Q1] =>
     if x == y then return s!"(!! aleqd {x} {← eqv s P1 Q1})"
@@ -277,17 +558,37 @@ partial def eqv (s : List (String × M × String)) (P Q : M) : PM String := do
     return s!"(!! cbvexd {x} {y} {← eqv s' P1 Q1})"
   | .app f as, .app g bs =>
     if f != g || as.length != bs.length then throwError "eqv: {P} vs {Q}"
-    match eqdFor f with
+    match ← eqdForM f with
     | some l =>
-      let ps ← (as.zip bs).mapM fun (a, b) => eqv s a b
+      -- (a lowered definition's bound arguments take no hypothesis)
+      let pairs := (as.zip bs).filter fun (a, _) => match a with
+        | .var v => !((f.startsWith "dc_" || f.startsWith "dw_") && isBoundArg v)
+        | _ => true
+      let ps ← pairs.mapM fun (a, b) => eqv s a b
       return s!"({l} {" ".intercalate ps})"
     | none => throwError "eqv: no congruence lemma for {f}"
   | _, _ => throwError "eqv: {P} vs {Q}"
 
+end
+
+mutual
 /-- A proof of `isset C`. -/
 partial def issetPf (C : M) (w : String := "") : PM String := do
   match C with
   | .app "cv" [.var _] => return "cvset"
+  -- a lowered definition: its body (mm0-rs unfolds it)
+  | .app f as =>
+    if let some d := (← defRegistry.get).byName[f]? then
+      if f.startsWith "dc_" then
+        let B := d.inst as
+        return s!"(! issetqi $ {C} $ $ {B} $ eqsid {← issetPf B w})"
+    issetPfBase C w
+  | _ => issetPfBase C w
+
+partial def issetPfBase (C : M) (w : String := "") : PM String := do
+  match C with
+  -- a schematic function's value: by its sethood hypothesis
+  | .app "sbs" [_, _, .var F] => return s!"(sbsset h{F})"
   | .app "upc" [A, B] => return s!"(ax_mp (ax_mp upcsetc {← issetPf A}) {← issetPf B})"
   | .app "unc" [A] => return s!"(ax_mp uncsetc {← issetPf A})"
   | .app "gch" [_] => do
@@ -298,7 +599,80 @@ partial def issetPf (C : M) (w : String := "") : PM String := do
   | .app "imgc" [_, _, A] => return s!"(ax_mp imgcset {← issetPf A})"
   | _ => throwError "isset: unsupported class {C}"
 
+end
+
 /-! ## Proofs -/
+
+/-- A theorem's binder, as lowered. -/
+inductive BInfo where
+  /-- a set: `A. x` in the statement -/
+  | set (x : String)
+  /-- a hypothesis: `T ->` in the statement -/
+  | hyp (T : M)
+  /-- a schematic variable: `(p: wff y)`, `(F: set y)` or `(P: wff)` -/
+  | schema (name : String) (isClass : Bool) (dep : Option String)
+  deriving Inhabited
+
+/-- Introduce a theorem's binders (after `V` and the instance) into the
+context, as sets, hypotheses (pushed onto `G`) and schematic variables. -/
+def introBinders (xs : List Expr) (acc : Array BInfo) (k : Array BInfo → PM α) : PM α := do
+  match xs with
+  | [] => k acc
+  | x :: xs =>
+    let t ← inferType x
+    let id := x.fvarId!
+    let n ← id.getUserName
+    if ← isV t then
+      let nm ← freshP (baseName n)
+      withReader (fun c => { c with sets := (id, nm) :: c.sets }) do
+        introBinders xs (acc.push (.set nm)) k
+    else if t.isProp then
+      let p ← freshP "P"
+      withReader (fun c => { c with schemas := (id, p, none) :: c.schemas }) do
+        introBinders xs (acc.push (.schema p false none)) k
+    else if t.isForall && !(← Meta.isProp t) then
+      let .forallE _ _ cod _ := t | throwError "impossible"
+      let isCls := !cod.isProp
+      let p ← freshP (if isCls then "F" else "p")
+      let y ← freshP "y"
+      withReader (fun c => { c with schemas := (id, p, some y) :: c.schemas }) do
+        introBinders xs (acc.push (.schema p isCls (some y))) k
+    else
+      let T ← lP t
+      withReader (fun c => { c with hyps := c.hyps.push (id, T) }) do
+        introBinders xs (acc.push (.hyp T)) k
+
+/-- Wrap a statement (and its proof in context) with the binders, from the
+inside out. -/
+def wrapBinders (bs : Array BInfo) (stmt : M) (pf : String) : M × String :=
+  bs.foldr (init := (stmt, pf)) fun b (s, p) => match b with
+    | .set x => (wal x s, s!"(!! iald {x} {p})")
+    | .hyp T => (wi T s, s!"(exp {p})")
+    | .schema .. => (s, p)
+
+/-- The binder declarations of a theorem with statement `S`. -/
+def declBinders (S : M) (bs : Array BInfo) : String :=
+  let bnd := (binders S).eraseDups
+  let b := if bnd.isEmpty then "" else s!" \{{" ".intercalate bnd}: nat}"
+  let b := bs.foldl (init := b) fun acc bi => match bi with
+    | .schema p cls dep =>
+      acc ++ s!" ({p}: {if cls then "set" else "wff"}{match dep with | some y => s!" {y}" | none => ""})"
+    | _ => acc
+  -- a function on `V` is set-valued: `(hF: $ A. y isset F $)`
+  bs.foldl (init := b) fun acc bi => match bi with
+    | .schema p true (some y) => acc ++ s!" (h{p}: $ (al {y} (isset {p})) $)"
+    | _ => acc
+
+/-- The lowered (schematic) statement of a con-leche theorem whose type, at our
+`V` and instance, is `ty`, with its binders. -/
+def schemaStmt (ty : Expr) : PM (M × Array BInfo) := do
+  -- lowered exactly as the theorem's own declaration was (an empty cache), so
+  -- the bound variables line up with its binder list
+  let cache ← IO.mkRef {}
+  withReader (fun c => { c with cache }) <| forallTelescope ty fun xs body => do
+    introBinders xs.toList #[] fun bs => do
+      let P ← lP body
+      return ((wrapBinders bs P "").1, bs)
 
 /-- Turn a proof of `G -> P` into one of `G -> Q`, for `Q` equal to `P` up to
 renaming bound variables (or `~a` against `a -> F.`). -/
@@ -319,12 +693,6 @@ def coerce (p : Pf) (Q : M) : PM Pf := do
   -- the same up to renaming
   let e ← eqv [] p.stmt Q
   return { stmt := Q, pf := s!"(mpbid (a1i (trud {e})) {p.pf})" }
-
-/-- The bound variables of a statement, in order (for `!!`). -/
-partial def binders : M → List String
-  | .app "al" [.var x, b] | .app "ex" [.var x, b] | .app "ab" [.var x, b] => x :: binders b
-  | .app _ as => as.foldl (fun acc a => acc ++ binders a) []
-  | .var _ => []
 
 /-- con-leche theorems whose MM0 proofs are written by hand in
 `settheory/bridge.mm1` (under their lowered statement), not lowered. -/
@@ -358,6 +726,15 @@ partial def applyArgs (p : Pf) : List Expr → PM Pf
   | [] => return p
   | a :: as => do
     match p.stmt with
+    | .app f _ =>
+      if f.startsWith "dc_" || f.startsWith "dw_" then
+        if let some S' ← unfoldDef p.stmt then
+          return ← applyArgs { p with stmt := S' } (a :: as)
+      applyArgs1 p a as
+    | _ => applyArgs1 p a as
+
+partial def applyArgs1 (p : Pf) (a : Expr) (as : List Expr) : PM Pf := do
+    match p.stmt with
     | .app "al" [.var x, P] => applyArgs (← inst p x P a) as
     | .app "im" [A, B] =>
       let pa ← coerce (← lPf a) A
@@ -390,6 +767,34 @@ partial def withHyps (minor : Expr) (ts : List M) (k : Pf → PM Pf) : PM Pf := 
       k (← lPf body)
 
 partial def lPf (e : Expr) : PM Pf := do
+  let n0 ← get
+  let r ← lPfRaw e
+  if (← get) - n0 < 8 then return r
+  let c ← read
+  let G := c.G
+  let vars := (G.vars ++ r.stmt.vars).eraseDups
+  -- the bound variables this subproof would bring into the theorem: its own
+  -- (fresh names in the proof text) and those of `G` and `P`
+  if (pfNames r.pf ++ vars).eraseDups.length < 36 then return r
+  -- too many: prove `G -> P` as its own theorem and cite it
+  let sch := c.schemas.filter fun (_, p, _) => vars.contains p
+  let schNames := sch.map (·.2.1)
+  let deps := sch.filterMap (·.2.2)
+  let bound := (vars.filter (!schNames.contains ·) ++ deps).eraseDups
+  let decls := sch.reverse.map fun (_, p, dep) => match dep with
+    | some y => s!" ({p}: {if p.startsWith "F" then "set" else "wff"} {y})"
+    | none => s!" ({p}: wff)"
+  let hyps := sch.reverse.filterMap fun (_, p, dep) => match dep with
+    | some y => if p.startsWith "F" && (r.pf.splitOn s!"h{p}").length > 1 then
+        some (s!" (h{p}: $ (al {y} (isset {p})) $)", s!"h{p}") else none
+    | none => none
+  let name := s!"{c.auxBase}_aux{(← c.aux.get).size}"
+  let bnd := if bound.isEmpty then "" else s!" \{{" ".intercalate bound}: nat}"
+  c.aux.modify (·.push s!"theorem {name}{bnd}{String.join decls}{String.join (hyps.map (·.1))}:\n  $ {wi G r.stmt} $ =\n'{r.pf};")
+  let args := bound ++ (sch.reverse.map fun (_, p, _) => s!"$ {p} $") ++ hyps.map (·.2)
+  return { stmt := r.stmt, pf := s!"(! {name} {" ".intercalate args})" }
+
+partial def lPfRaw (e : Expr) : PM Pf := do
   let e := (← instantiateMVars e).headBeta
   match e with
   | .mdata _ b => lPf b
@@ -438,10 +843,12 @@ partial def lConst (c : Name) (args : Array Expr) (e : Expr) : PM Pf := do
   let arity : Option Nat := match c with
     | ``Eq.ndrec | ``Eq.rec | ``Or.casesOn | ``Or.elim | ``Exists.casesOn | ``Exists.elim
     | ``And.casesOn | ``Eq.mpr | ``Eq.mp | ``False.elim | ``absurd | ``id | ``Iff.mp | ``Iff.mpr
+    | ``And.left | ``And.right
     | ``Classical.choose_spec => some (match c with
       | ``Eq.ndrec | ``Eq.rec | ``Or.casesOn | ``Or.elim => 6
       | ``Exists.casesOn | ``Exists.elim | ``And.casesOn => 5
       | ``Eq.mpr | ``Eq.mp | ``absurd | ``Iff.mp | ``Iff.mpr => 4
+      | ``And.left | ``And.right => 3
       | ``Classical.choose_spec => 3
       | _ => 2)
     | _ => none
@@ -553,6 +960,7 @@ partial def lConst' (c : Name) (args : Array Expr) (e : Expr) : PM Pf := do
     | .app "iff" [x, y] => return { stmt := wb y x, pf := s!"(bicomd {p.pf})" }
     | s => throwError "Eq.symm of {s}"
   | ``propext, 3 => lPf (a 2)
+  | ``Iff.rfl, 1 => let P ← lP (a 0); return { stmt := wb P P, pf := "biidd" }
   -- conditionals: case split on the condition (`dite` in a proof, from `split`)
   | ``dite, 5 | ``ite, 5 =>
     unless ← Meta.isProp (a 0) do throwError "{c} at a non-propositional type in a proof"
@@ -604,6 +1012,20 @@ partial def lConst' (c : Name) (args : Array Expr) (e : Expr) : PM Pf := do
     let P ← lP (a 0)
     return { stmt := wo P (wn P), pf := "(a1i em)" }
   | ``congr, 8 =>
+    -- `congr (congrArg f h₁) h₂ : f a₁ b₁ = f a₂ b₂`: rewrite one argument,
+    -- then the other
+    if (a 6).isAppOfArity ``congrArg 6 then
+      let ca := (a 6).getAppArgs
+      let f := ca[4]!
+      let lam1 := Expr.lam `x ca[0]! (mkApp (mkApp (f.liftLooseBVars 0 1) (.bvar 0))
+        ((a 4).liftLooseBVars 0 1)) .default
+      let lam2 := Expr.lam `y (a 0) (mkApp ((mkApp f ca[3]!).liftLooseBVars 0 1) (.bvar 0)) .default
+      let p1 ← lConst' ``congrArg #[ca[0]!, (a 1), ca[2]!, ca[3]!, lam1, ca[5]!] e
+      let p2 ← lConst' ``congrArg #[(a 0), (a 1), (a 4), (a 5), lam2, (a 7)] e
+      return match p1.stmt, p2.stmt with
+        | .app "eqs" [l, _], .app "eqs" [_, r] => { stmt := wceq l r, pf := s!"(eqstrd {p1.pf} {p2.pf})" }
+        | .app "iff" [l, _], .app "iff" [_, r] => { stmt := wb l r, pf := s!"(bitrd {p1.pf} {p2.pf})" }
+        | _, _ => p1
     -- `f₁ a₁ = f₂ a₂` from `f₁ = f₂` (pointwise) and `a₁ = a₂`
     let h1 ← applyArgs (← lPf (a 6)) [a 4]
     let h2 ← lPf (a 7)
@@ -699,18 +1121,42 @@ partial def lConst' (c : Name) (args : Array Expr) (e : Expr) : PM Pf := do
           applyArgs p (args.extract 3 args.size).toList
     else if (`ConLeche).isPrefixOf c && !handPorted.contains c &&
         (← isGeneric (← getConstInfo c).type) then
-      -- generic in a function or predicate: inline the proof (monomorphization)
-      let ci ← getConstInfo c
-      let some (.thmInfo t) := (← getEnv).find? c | throwError "{c}: generic, but not a theorem"
-      let lvls := e.getAppFn.constLevels!
-      lPf ((t.value.instantiateLevelParams ci.levelParams lvls).beta args)
+      -- generic in a function, predicate or proposition: cite the schematic
+      -- theorem, with the schematic variables instantiated
+      let base := mkAppN e.getAppFn (args.extract 0 2)
+      let (S, bs) ← schemaStmt (← inferType base)
+      let rest := (args.extract 2 args.size).toList
+      unless rest.length ≥ bs.size do throwError "{c}: under-applied generic theorem"
+      let S0 := S
+      let mut S := S
+      let mut mathArgs : Array String := #[]
+      let mut hypArgs : Array String := #[]
+      let mut others : Array Expr := #[]
+      for (b, arg) in bs.toList.zip rest do
+        match b with
+        | .schema p isCls dep =>
+          let m ← match dep with
+            | none => lP arg
+            | some y => lambdaTelescope (← etaExpand arg) fun ys body => do
+              let #[yv] := ys | throwError "{c}: schematic argument of arity {ys.size}"
+              withReader (fun c => { c with sets := (yv.fvarId!, y) :: c.sets }) do
+                if (← inferType body).isProp then lP body else lC body
+          S := S.substVar p m
+          mathArgs := mathArgs.push s!"$ {m} $"
+          if let (true, some y) := (isCls, dep) then hypArgs := hypArgs.push s!"(!! ax_gen {y} {← issetPf m})"
+        | _ => others := others.push arg
+      let bnd := (binders S0).eraseDups
+      let pf := s!"(a1i (! {mm0Name c} {" ".intercalate (bnd ++ mathArgs.toList ++ hypArgs.toList)}))"
+      applyArgs { stmt := S, pf } (others.toList ++ rest.drop bs.size)
     else if c.getPrefix == `ConLeche.SetTheory || (`ConLeche).isPrefixOf c then
       -- a con-leche theorem: instantiate `V` and the instance
       let V := (← read).V
       let _ := V
       let base := mkAppN (.const c (← mkFreshLevelMVars (← getConstInfo c).numLevelParams)) (args.extract 0 2)
       let ty ← inferType base
-      let S ← lP ty
+      let S ← withReader (fun c => { c with cache := c.cache }) (do
+        let cache ← IO.mkRef {}
+        withReader (fun c => { c with cache }) (lP ty))
       let bs := (binders S).eraseDups
       let p : Pf := { stmt := S, pf := s!"(a1i (!! {mm0Name c} {" ".intercalate bs}))" }
       applyArgs p (args.extract 2 args.size).toList
@@ -732,6 +1178,24 @@ partial def eqvCong (S T : M) (hp : String) (P Q : M) : PM String := do
   if P == Q then return if isClass P then "eqsidd" else "biidd"
   if P == S && Q == T then return hp
   match P, Q with
+  | .app "sbs" [.var t, .var y, B], .app "sbs" [.var t', .var y', B'] =>
+    if y == y' && B == B' && S == cv t && T == cv t' then
+      return s!"(syl (!! sbseq1c {y}) (syl cvinj {hp}))"
+    if t == t' && y == y' then return s!"(!! sbseq2d {y} {← eqvCong S T hp B B'})"
+    throwError "eqvCong: {P} vs {Q}"
+  | .app "sb" [.var t, .var y, B], .app "sb" [.var t', .var y', B'] =>
+    if y == y' && B == B' && S == cv t && T == cv t' then
+      return s!"(syl (!! sbeq1 {y}) (syl cvinj {hp}))"
+    throwError "eqvCong: {P} vs {Q}"
+  | .app "sbc" [.var y, A, p0], .app "sbc" [.var y', B, p1] =>
+    if y != y' || p0 != p1 then throwError "eqvCong: {P} vs {Q}"
+    return s!"(!! sbceqd {y} {← eqvCong S T hp A B})"
+  | .app "sb" [.var t, .var y, p0], .app "sbc" [.var y', B, p1] =>
+    if y != y' || p0 != p1 then throwError "eqvCong: {P} vs {Q}"
+    return s!"(bitrd (a1i (bicom sbccv)) (!! sbceqd {y} {← eqvCong S T hp (cv t) B}))"
+  | .app "sbc" [.var y, A, p0], .app "sb" [.var t, .var y', p1] =>
+    if y != y' || p0 != p1 then throwError "eqvCong: {P} vs {Q}"
+    return s!"(bitrd (!! sbceqd {y} {← eqvCong S T hp A (cv t)}) (a1i sbccv))"
   | .app "al" [.var x, P1], .app "al" [.var y, Q1] =>
     if x == y then return s!"(!! aleqd {x} {← eqvCong S T hp P1 Q1})"
     throwError "eqvCong: renaming under a binder"
@@ -746,9 +1210,12 @@ partial def eqvCong (S T : M) (hp : String) (P Q : M) : PM String := do
     throwError "eqvCong: renaming under a binder"
   | .app f as, .app g bs =>
     if f != g || as.length != bs.length then throwError "eqvCong: {P} vs {Q}"
-    match eqdFor f with
+    match ← eqdForM f with
     | some l =>
-      let ps ← (as.zip bs).mapM fun (a, b) => eqvCong S T hp a b
+      let pairs := (as.zip bs).filter fun (a, _) => match a with
+        | .var v => !((f.startsWith "dc_" || f.startsWith "dw_") && isBoundArg v)
+        | _ => true
+      let ps ← pairs.mapM fun (a, b) => eqvCong S T hp a b
       return s!"({l} {" ".intercalate ps})"
     | none => throwError "eqvCong: no congruence lemma for {f}"
   | _, _ => throwError "eqvCong: {P} vs {Q}"
@@ -759,16 +1226,16 @@ def lowerTheorem (c : Name) : MetaM String := do
   let ci ← getConstInfo c
   let some v := (match ci with | .thmInfo t => some t.value | _ => ci.value? (allowOpaque := true)) | throwError "{c} has no proof"
   let ty := ci.type
-  forallBoundedTelescope ty (some 2) fun vs body => do
-    let #[V, inst] := vs | throwError "{c}: not of the form ∀ V [SetTheory V], P"
-    let _ := inst
+  forallTelescope ty fun xs body => do
+    unless xs.size ≥ 2 do throwError "{c}: not of the form ∀ V [SetTheory V], P"
     let go : PM String := do
-      let S ← lP body
-      let pf ← lPf (v.beta vs)
-      let pf ← coerce pf S
-      let bs := (binders S).eraseDups
-      let bnd := if bs.isEmpty then "" else s!" \{{" ".intercalate bs}: nat}"
-      return s!"theorem {mm0Name c}{bnd}:\n  $ {S} $ =\n'(trud {pf.pf});"
-    (go { V, cache := ← IO.mkRef {} }).run' 0
+      introBinders (xs.extract 2 xs.size).toList #[] fun bs => do
+        let P ← lP body
+        let pf ← coerce (← lPf (mkAppN v xs).headBeta) P
+        let (S, pfS) := wrapBinders bs P pf.pf
+        let aux ← (← read).aux.get
+        return String.join (aux.toList.map (· ++ "\n\n")) ++
+          s!"theorem {mm0Name c}{declBinders S bs}:\n  $ {S} $ =\n'(trud {pfS});"
+    (go { V := xs[0]!, cache := ← IO.mkRef {}, aux := ← IO.mkRef #[], auxBase := mm0Name c }).run' 0
 
 end Lower
