@@ -1,0 +1,21 @@
+# Gate list, in dependency order. lower-gate.sh passes only when every module
+# here lowers with 0 failed, mm0-rs prints no error, and the checker verifies.
+# Extend this file to raise the bar; do not remove a module that already passes.
+ConLeche.SetTheory.Core
+ConLeche.SetTheory.Derive.Empty
+ConLeche.SetTheory.Derive.Pair
+ConLeche.SetTheory.Derive.Sep
+ConLeche.SetTheory.Derive.Universe
+ConLeche.SetTheory.Derive.Pt
+ConLeche.SetTheory.Derive.Graphs
+ConLeche.SetTheory.Derive.Choice
+ConLeche.SetTheory.Derive.Omega
+ConLeche.SetTheory.Derive.Natrec
+ConLeche.SetTheory.Derive.Tg
+ConLeche.SetTheory.Derive.TypeU
+ConLeche.SetTheory.Derive.Univ
+ConLeche.SetTheory.Derive.Lfp
+ConLeche.SetTheory.Derive.LfpFam
+ConLeche.SetTheory.Derive.Quot
+ConLeche.SetTheory.Derive.Sigma
+ConLeche.SetTheory.Derive.LfpTuple

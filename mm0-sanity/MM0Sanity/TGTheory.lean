@@ -18,6 +18,10 @@ con-leche's `∀ V [SetTheory V]` theorems be applied to a set inside MM0.
 `settheory/tg.mm0` needs (`MM0.TGModel`): set.mm's ZFC axioms in the form
 `examples/set.mm0` states them, and `ax_groth`. So `tgModel_of` gives a model
 of the trusted foundation from `TGTheory` alone, with nothing else assumed.
+
+`eqnt_iff` and `tgu_iff` certify that its graph-based equinumerosity and
+universe predicates have con-leche's function-based meanings. The reverse
+direction extracts a total function from a graph, arbitrary off its domain.
 -/
 
 namespace MM0
@@ -77,6 +81,63 @@ theorem eqnt_of [SetTheory V] {y w : V} (h : Equinumerous SetTheory.Mem y w) :
   · intro a ha
     obtain ⟨z, hz, rfl⟩ := hsurj a ha
     exact ⟨z, kpair z (f z), mem_image.2 ⟨z, hz, rfl⟩, kp_iff.2 rfl⟩
+
+/-- Total evaluation of a set of pairs, matching the lowering's
+`gch {v | ∃ p, p ∈ F ∧ wkp z v p}`. An empty fibre still has an epsilon value. -/
+noncomputable def graphEval [SetTheory V] (F z : V) : V :=
+  Classical.epsilon fun a => ∃ p, p ∈ˢ F ∧ TGModel.kp SetTheory.Mem z a p
+
+/-- On a nonempty fibre, the total evaluator returns a graph value. -/
+theorem graphEval_spec [SetTheory V] {F z : V}
+    (h : ∃ a, ∃ p, p ∈ˢ F ∧ TGModel.kp SetTheory.Mem z a p) :
+    ∃ p, p ∈ˢ F ∧ TGModel.kp SetTheory.Mem z (graphEval F z) p :=
+  Classical.epsilon_spec h
+
+/-- A graph bijection gives a total Lean function. Its values outside the
+domain are arbitrary; the bijection laws only constrain domain members. -/
+theorem equinumerous_of_eqnt [SetTheory V] {y w : V}
+    (h : TGModel.eqnt SetTheory.Mem y w) : Equinumerous SetTheory.Mem y w := by
+  classical
+  obtain ⟨F, hshape, htotal, hfun, hinj, hsurj⟩ := h
+  let f : V → V := graphEval F
+  have hf : ∀ z, z ∈ˢ y → ∃ p, p ∈ˢ F ∧ TGModel.kp SetTheory.Mem z (f z) p :=
+    fun z hz => graphEval_spec (htotal z hz)
+  refine ⟨f, ?_, ?_, ?_⟩
+  · intro z hz
+    obtain ⟨p, hp, hpair⟩ := hf z hz
+    obtain ⟨z', a', _, ha', hpair'⟩ := hshape p hp
+    have e := kpair_inj ((kp_iff.1 hpair).symm.trans (kp_iff.1 hpair'))
+    exact e.2.symm ▸ ha'
+  · intro z z' hz hz' heq
+    obtain ⟨p, hp, hpair⟩ := hf z hz
+    obtain ⟨q, hq, hpair'⟩ := hf z' hz'
+    exact hinj z z' (f z) p q hp hq hpair (heq.symm ▸ hpair')
+  · intro a ha
+    obtain ⟨z, p, hp, hpair⟩ := hsurj a ha
+    obtain ⟨z', a', hz', _, hpair'⟩ := hshape p hp
+    have e := kpair_inj ((kp_iff.1 hpair).symm.trans (kp_iff.1 hpair'))
+    have hz : z ∈ˢ y := e.1.symm ▸ hz'
+    obtain ⟨q, hq, hqpair⟩ := hf z hz
+    exact ⟨z, hz, hfun z (f z) a q p hq hp hqpair hpair⟩
+
+/-- Semantic fidelity of the function-to-graph encoding of equinumerosity. -/
+theorem eqnt_iff [SetTheory V] {y w : V} :
+    TGModel.eqnt SetTheory.Mem y w ↔ Equinumerous SetTheory.Mem y w :=
+  ⟨equinumerous_of_eqnt, eqnt_of⟩
+
+/-- Semantic fidelity of `wtgu`: its graph-based fourth clause has exactly
+con-leche's function-based meaning, and the other clauses only reorder binders. -/
+theorem tgu_iff [SetTheory V] {U : V} :
+    TGModel.tgu SetTheory.Mem U ↔ IsTGUniverse SetTheory.Mem U := by
+  constructor
+  · rintro ⟨ht, hs, hp, he⟩
+    refine ⟨(fun y z hy hz => ht y hy z hz), (fun y z hy hz => hs y hy z hz), hp, ?_⟩
+    intro y hy
+    exact (he y hy).imp equinumerous_of_eqnt id
+  · rintro ⟨ht, hs, hp, he⟩
+    refine ⟨(fun y hy z hz => ht y z hy hz), (fun y hy z hz => hs y z hy hz), hp, ?_⟩
+    intro y hy
+    exact (he y hy).imp eqnt_of id
 
 /-- **The bridge.** A `TGTheory` is a model of ZFC in which every set lies in
 a Grothendieck universe, in the form the model of `tg.mm0` uses. -/

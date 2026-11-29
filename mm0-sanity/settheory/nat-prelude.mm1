@@ -1,0 +1,49 @@
+-- Proof fragment emitted after its mechanically lowered dependencies:
+-- not_mem_empty, mem_vsucc, and IsTGUniverse.inductive_self. It imports no
+-- worker artifacts and adds no axioms or definitions.
+
+theorem nat_zero_eq:
+  $ nzc == dc_empty $ =
+'(!! eqri z0
+  (ibii
+    (syl efal (bi1i nzc_el))
+    (syl efal (sylc absurd
+      (a1i (ax_mp (!! eal z0) (!! cl_not_mem_empty z0)))
+      (bi2i cvel)))));
+theorem nat_succ_eq {n1: nat}:
+  $ nsc (cv n1) == dc_vsucc (cv n1) $ =
+'(!! eqri z0
+  (bitr nsc_el
+    (bitr (oreq1i (bicom cvel))
+      (bitr
+        (bicom (ax_mp (!! eal n1) (ax_mp (!! eal z0) (!! cl_mem_vsucc z0 n1))))
+        cvel))));
+theorem nat_inductive_fidelity {U0: nat}:
+  $ nindc (cv U0) <-> dw_Inductive (cv U0) $ =
+'(bitr (!! nindc_open n1)
+  (aneqi
+    (ax_mp wceleq1 nat_zero_eq)
+    (!! aleqi n1 (imeq2i (ax_mp wceleq1 (!! nat_succ_eq n1))))));
+theorem nat_universe_inductive {U0 y1: nat}:
+  $ y1 es. U0 /\ wtgu U0 -> nindc (cv U0) $ =
+'(sylibr (!! nat_inductive_fidelity U0)
+  (mpd (sylibr cvelcv anl)
+    (syl
+      (ax_mp (!! eal y1) (ax_mp (!! eal U0)
+        (!! cl_ConLeche_IsTGUniverse_inductive_self U0 y1)))
+      anr)));
+theorem nat_inductive_from_seed {U0 y1: nat}:
+  $ E. U0 nindc (cv U0) $ =
+'(ax_mp (!! eximi U0 (!! nat_universe_inductive U0 y1))
+  (! ax_groth U0 y1));
+theorem nat_inductive_exists {I: nat}:
+  $ E. I nindc (cv I) $ =
+'(ax_mp (!! eex y1 (a1i (!! nat_inductive_from_seed I y1))) nzc_set);
+theorem nat_nomc_set:
+  $ isset nomc $ =
+'(ax_mp (!! nomc_set_exists I) (!! nat_inductive_exists I));
+theorem nat_induction {n m: nat} (p: wff n)
+    (hzero: $ sbc n nzc p $)
+    (hstep: $ A. m (cv m ee. nomc -> [m / n] p -> sbc n (nsc (cv m)) p) $):
+  $ A. m (cv m ee. nomc -> [m / n] p) $ =
+'(!! nomc_induction n m nat_nomc_set hzero hstep);

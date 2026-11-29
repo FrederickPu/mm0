@@ -17,7 +17,8 @@ MM0 checks the .mmb against the .mm0, over set.mm's axioms
 
 Trusted: set.mm's axioms (plus `ax-groth`), the hand-written statement layer, and an MM0
 verifier (mm0-c, or the verified checker in `mm0-lean4/MM0/Check.lean`). Untrusted: the compiler.
-A compiler bug can only produce proofs MM0 rejects.
+MM0 rejects invalid proofs. A valid proof of a mistranslated statement is a separate risk:
+definition and statement fidelity must connect the emitted objects to con-leche's semantics.
 
 ## Architecture
 
@@ -41,6 +42,147 @@ A compiler bug can only produce proofs MM0 rejects.
 5. **Closing the loop.** Run the compiler on con-leche (and the Lean core declarations it
    uses). This gives a set.mm proof of the interpretation of con-leche's main theorem. Then prove
    in MM0 that this interpretation is the hand-written statement of step 3.
+
+### Binding rule: use con-leche's deep embedding throughout
+
+All lowering of Lean types, terms, definitions, constructor applications and recursors must
+use **only the exact deep set-theoretic embedding of the pinned con-leche revision**.
+Its semantics are the specification
+of the lowering, not merely inspiration for a similar model. Port its definitions and laws
+(`SetTheory`, `SetModel`, `Semantics`, and the Fragment counterpart for the first target) to
+MM0 and prove the correspondence. The result remains first-order set theory; no HOL layer or
+new per-datatype axioms are introduced.
+
+- **Types and values.** Types denote the sets prescribed by con-leche; terms denote their
+  represented members. Preserve con-leche's universe, truth-value and proof-irrelevant `pt`
+  regimes. Do not replace a source type by a more convenient MM0 sort or proposition. The
+  direct logical view of Prop below must be connected to, rather than replace, its deep view.
+- **Functions and application.** Use con-leche's `piV`/`lamV`/`app` semantics, including their
+  regime conditions. In the graph regime a function is a set of ordered pairs. Its domain is
+  recoverable from the graph, and typing proves exact domain, totality, single-valuedness and
+  membership in the dependent result fibre. `app` applies that represented function; it does
+  not dispatch on a datatype or constructor tag. Preserve the source's off-domain behaviour
+  wherever it is observable, and its `pt` behaviour in the proposition regime.
+- **Constructors.** Obtain tags, payload layout, parameter treatment and index computation
+  from con-leche's actual inductive semantics. A specification supplies a dependent field
+  telescope: later field domains and the resulting index may depend on earlier arguments.
+  In the data regime constructor values are tagged tuples; a constructor awaiting arguments
+  is represented by the corresponding curried abstractions/graphs. Constructor application
+  uses the ordinary application semantics. Saturated applications may assemble a value
+  directly only through a checked equality to that application.
+- **Tags are not a new encoding choice.** The earlier `node(tag, tuple(fields))` examples
+  are schematic, not permission to substitute an arbitrary pair or numbering convention.
+  For example, the pinned Fragment's `IndCommon.lean` uses `S.tagOf j = S.nKS + j`, reverses
+  its stored field list in `ctorVal`, and returns `pt` in the proposition regime. Preserve
+  these details, including nested/mutual-block conventions, rather than assuming every
+  constructor tag is its global environment index or always starts at zero locally.
+- **Inductives, uniformly.** Lower a declaration to specification data, establish validity
+  and universe bounds, then instantiate the generic least-fixpoint, constructor,
+  induction/recursion and computation theorems corresponding to con-leche's `IndSpec` /
+  `IndSem` / `IndRec` route for ordinary inductive declarations, including Bool, lists,
+  indexed families, structures and mutual blocks. Preserve explicitly designated source
+  built-ins rather than replacing them with a different uniform encoding: the pinned
+  `ConLeche/SetModel/Value.lean`, for example, interprets built-in Nat using `omega`,
+  `natSuccV` and `natRecV`. These source-specified constants need the same correspondence
+  checks, not a new invented implementation keyed by a Lean name. Respect proof irrelevance
+  and the allowed elimination rules for proposition-valued inductives.
+  Concretely, built-in `Nat` uses con-leche's set-theoretic `omega` and finite ordinals,
+  whereas a user-declared `MyNat` with zero/successor constructors follows the ordinary
+  constructor/least-fixed-point route. Both are deeply represented: their constructor
+  functions and recursors use the source's represented abstractions and application.
+  Do not identify their underlying sets merely because they are isomorphic, or substitute
+  an alternative encoding for either. An isomorphism may justify a checked optimization
+  while preserving the specified denotation; it does not change the semantic contract.
+- **Representation changes need certificates.** Propositional views of Boolean controls,
+  finite-ordinal arithmetic, and direct constructor assembly may be proved observations or
+  optimizations of the deep embedding. They must not silently replace it. In particular,
+  tagged natural values and von Neumann ordinals are not literally the same sets: using
+  ordinal arithmetic requires a checked correspondence and compatible operations.
+
+**Concrete counterexample: the Boolean shortcut.** Do not lower the data type `Bool`
+itself to MM0 propositions, replace its data equality by logical equivalence, or replace
+its recursor by logical case splitting as its primary semantics. That was an independently
+chosen representation in the experimental lowerer, not con-leche's deep Boolean value
+representation. Bool values must follow the source's ordinary inductive interpretation.
+The proposition that a deeply represented Boolean is true can have a direct logical view,
+but only through a checked correspondence to that value. The agreed direct treatment of
+`Prop` does not extend to treating `Bool` as `Prop`.
+
+The Bool-as-proposition path and its schema/recursor/decision-proof shortcuts have been
+removed from `Lower/Proof.lean`. Bool-dependent declarations now fail explicitly until
+their source deep interpretation is available. Generic direct-Prop reasoning remains.
+The direct finite-ordinal expression path is not the full deep term interpretation.
+The source's actual built-in Nat interpretation already uses finite ordinals; its represented
+function values and recursor still have to follow `SetModel/Value.lean`. Their existing
+Lean correspondence lemmas and checked MM0 laws are useful groundwork, but do not by
+themselves certify the full deep translation. The next foundational priority is the generic
+inductive interpretation and its fidelity obligations; extend that interface instead of
+adding more type-specific semantic shortcuts.
+
+The orchestrator owns definition/representation changes and their fidelity review. Proof
+workers may lower proofs and add checked generic proof lemmas against that interface; they
+must return missing semantic operations to the orchestrator rather than redefine them.
+
+### Prop interface: direct logic and deeply represented truth values
+
+**Agreed exception to uniform data treatment.** Propositions and proofs may use a direct
+logical lowering path: a source `P : Prop` gives an MM0 formula `L(P)`, and a source proof
+gives an MM0 proof of that formula under the translated context. This is the intended
+interface, not a decision to erase the deep semantic meaning of propositions.
+
+- **Both views exist.** The deep denotation `D(P)` is con-leche's truth-value set:
+  `truthVal (L(P))`, extensionally `unitSet = {pt}` when the formula holds and `empty`
+  otherwise. The represented Prop universe contains these truth-value sets. A proof's
+  denotation is `pt`, with membership in `D(P)` established from its logical proof.
+- **The bridge is a proof obligation.** Under the translated typing context, establish
+  `L(P) <-> pt ∈ D(P)` and that `D(P)` belongs to the represented Prop universe. The
+  correspondence must compose with substitution, connectives, dependent quantification,
+  equality/transport, proof irrelevance and the source's `piV`/`lamV` regimes. It is not
+  sufficient to check only the generated logical proof.
+- **Propositions as values remain deep.** Passing `P` to a represented function, storing it
+  in data such as `List Prop`, or using it as an index passes/stores the truth-value set.
+  An object-level binder `forall P : Prop, ...` ranges over that represented universe with
+  its typing guard; a compiler-level formula schema is not a substitute for this binder.
+  For a represented proposition variable `p`, its logical view is `pt ∈ p`, with the
+  corresponding Prop-universe typing evidence available.
+- **Proof fields retain their typing.** A subtype or other dependent constructor has its
+  actual source layout, a data field in its represented type, and a proof field denoting
+  `pt`. Direct logical evidence discharges that proof field's membership obligation.
+  Constructor/projection/recursor laws reuse the evidence; proof irrelevance does not
+  authorize dropping dependent typing or conversion obligations.
+- **No separate proposition-syntax reflection layer.** Translate logical structure directly
+  and cross the checked formula/truth-value bridge when term semantics needs a value.
+  This does not authorize trusting host computation for `decide` or other reductions:
+  their uses still need the appropriate checked computation/correspondence laws.
+
+**Current implementation status:** `lP` and `lPf` already provide a direct formula/proof
+path for the supported fragment. `lC` now obtains value-position propositions from the
+actual source `truthVal`, the Prop-universe value from `univZero`, and supported proof
+values from `pt`, through the ordinary definition registry and the exact source instance.
+It validates a proof's proposition before erasure, so unsupported Boolean data cannot
+bypass its boundary by occurring in a proof. `prop-boundary-check.sh` builds MM0 targets
+from these actual production outputs and checks introduction, elimination, typing and
+propositional-equality connections with the existing source proofs. This check is part of
+the full gate and uses separate artifacts from the main lowering run.
+
+The current ambient-instance slice also rejects operations from a different source
+`SetTheory` instance or domain, and native universe/equinumerosity predicates under a
+different membership relation. It must not drop these arguments and silently conflate
+models. The boundary tests cover both expression entry points and complete theorem/schema
+contexts, including explicitly supplied instances unavailable to typeclass search.
+
+Internal object-level Prop quantifiers now range over guarded truth-value-set variables.
+Their value view retains the variable itself; their logical view is `pt` membership.
+Lambda/application and existential proof rules discharge the universe guards with source
+typing laws and convert logical/value views with checked source membership laws. Ten nested
+quantifier fixtures in `tests/PropBoundary.lean` exercise instantiation, introduction,
+elimination and substitution, and their actual production outputs are MM0-verified by the
+boundary script. They are not emitted as formula-schema substitutes for object binders.
+
+The uniform bridge for all source terms, proposition-valued data structures and arbitrary
+dependent proof erasure remains an open fidelity obligation. These boundary certificates
+do not prove general compiler correctness or the complete deep `Denotes` interpretation.
+The full fidelity gate must not treat the existing path as already certified.
 
 ### Keeping the compiler small
 
@@ -174,17 +316,20 @@ still the only assumption.
    names (`Or_rec`, `Eq_rec`, ...) for the compiler to target. Not recursive, so no `IndSpec`
    theorem. `Eq` at other types waits for their interpretation (L3).
 4. [ ] Lower `Pair`, `Sep`, `Empty`, `Choice`, `Graphs`, `Pt` (and probably `Lfp`, `LfpFam`,
-   `Univ`, `Universe`, `Quot`).
-   `Empty`, `Pair`, `Sep` and `Core` lower and verify. `IsTGUniverse` lowers to
-   `wtgu` (the set, not `cv` of it). The bridge derives `wtgueq`/`wtgueqd` by
-   `add-eqd-thm`, after registering `weleqd` for `wel`. `Pt` and `Graphs` lower
-   (0 failed), including the five `*_mem` theorems. mm0-rs still rejects them:
-   instantiating the universe variable rewrites `wtgu` with `wtgueq`, but the
-   fresh name of the cited statement is not a dummy of the caller (`unknown U35`),
-   and the equality proof under `eale` is not yet the hypothesis `cveq` expects.
-   Six `Graphs` theorems still fail with `?a: {nat}`. `LOWER_DEBUG=1` splits subproofs.
-5. [ ] Lean's `Nat` as ω, by hand: induction, the recursion theorem, the ι-equations (the first
-   case of the `IndSpec` theorem).
+    `Univ`, `Universe`, `Quot`).
+   The six-module `Core`/`Empty`/`Pair`/`Sep`/`Pt`/`Graphs` milestone now lowers
+   with zero failures, compiles and verifies. Dependency scheduling emits the required
+   Universe closure lemmas without silently dropping any theorem of an explicitly requested
+   module. The full gate covers Core and all 17 Derive modules and remains failing.
+   Further blockers include data-valued recursion, the universe-chain representation and
+   `QuotRel`. `LOWER_DEBUG=1` splits subproofs for diagnosis.
+5. [ ] Bootstrap finite-ordinal arithmetic in MM0, then port the source's actual built-in
+   Nat values, `natSuccV`/`natRecV`, their typing and computation laws from `SetModel/Value.lean`.
+   Preserve the distinction between ordinal values and represented function graphs. Prove
+   the correspondence before using arithmetic shortcuts. The checked `nat-prelude.mm1`
+   provides ordinal-domain groundwork, not the whole deep interpretation. Keep fidelity
+   evidence connected to the actual emitted definitions and their uses; isolated Bool/Nat
+   correspondence wrappers have been removed rather than retained as unused certification.
 6. [ ] `univChain`, by iterating `ax_groth` along ω.
 7. [ ] Rewrite `Derive`'s `omega` calls with explicit `Nat` lemmas, then lower `Omega`,
    `Natrec`, `Tg`, `TypeU`, `Sigma`, `LfpTuple`.
@@ -236,21 +381,38 @@ MM0 proof (the hand-ported parts), so soundness is checked once, for the axioms.
       statement layer's `Expr`, `Decl`, `Checks`). A definition's case of `Model.Of`
       (`DefValid`) is then the statement that the MM0 definition means what con-leche's does,
       so the lowered proofs talk about con-leche's semantics, not lookalikes.
+      The universe-predicate correspondence is now checked in `TGTheory.lean`:
+      `equinumerous_of_eqnt` extracts a total function from a bijection graph;
+      `eqnt_iff` and `tgu_iff` establish both directions against con-leche's
+      definitions. Their axioms are only `propext`, `Classical.choice`, and
+      `Quot.sound`. This certifies the universe mapping, not all emitted `dc_`/
+      `dw_` definitions; the definition gate remains failing for that backlog.
 - [ ] The backlog's generic lemma (interpreting a new definition by its body preserves
-      `Model.Of`) makes adding definitions mechanical: soundness is untouched, and only each
-      definition's fidelity statement needs proving.
+       `Model.Of`) makes adding definitions mechanical: soundness is untouched, and only each
+       definition's fidelity statement needs proving.
+- [ ] Gate fidelity for the actual emitted definitions and the represented source statements,
+      with complete coverage of their dependencies. Each representation change or optimized
+      lowering must have the checked source/target correspondence. Proof-file verification,
+      absence of hand-written `dc_`/`dw_` definitions, and building independent semantic lemmas
+      are necessary checks but do not establish that coverage. The full gate must stay red
+      while either proof lowering or semantic fidelity is incomplete.
 
 ### How Lean terms are interpreted
 
-The compiler follows con-leche's own interpretation:
+The compiler follows con-leche's own interpretation, under the binding rule above:
 - **Functions are graphs.** `fun (x : A) => b` denotes `{(a, ⟦b⟧(x := a)) | a ∈ ⟦A⟧}` (`graph`,
   `lamV`); `(x : A) → B x` denotes `piSet ⟦A⟧ (fun a => ⟦B⟧(a))`; `f a` denotes
   `app ⟦f⟧ ⟦a⟧`. β and η are the `SetLib` laws `app (graph F A) a = F a` and
   `graph (fun x => app f x) A = f`.
 - **Proofs are the point.** Every proof, and every function returning proofs, denotes `pt`
   (proof irrelevance, `lamV`'s proposition regime). A theorem's work is showing its statement's
-  denotation is nonempty, so lowering a proof never builds a large set.
-- **Inductive types are least fixpoints, recursors are recursion on them.** A recursive function
+  denotation is nonempty, so lowering a proof never builds a large set. Direct MM0 logical
+  proofs discharge this through the checked Prop interface above; propositions that occur
+  as values still have their deep truth-value denotations.
+- **Inductive types are least fixpoints, recursors are recursion on them.** Constructor values,
+  partial applications and dependent field telescopes follow con-leche's generic specification
+  semantics, with no independently invented per-datatype implementation. Source-designated
+  built-ins follow their explicit semantic clauses. A recursive function
   (in the kernel, a recursor application) denotes the set-theoretic function defined by
   recursion on the fixpoint set (con-leche's `IndRec`); ι-reduction is a lemma about it.
 - **Well-founded recursion** reduces to `Acc.rec`: `Acc` is a proposition, so its proofs are
@@ -282,7 +444,7 @@ theorem of the proof file. So modularization is about the proof side:
 - [x] First slice, `mm0-sanity/Lower` (`lake exe lower`), checked by `lower-check.sh` and
       `tests/run.sh`: con-leche's `SetTheory`-level theorems. `V`-terms lower to classes (`cv x`,
       the bridge's `upc`/`unc`/`pwc`, `gch {x | p}` for `Classical.choose`; con-leche's
-      definitions are expanded). Proofs lower in deduction form `G -> P`: hypotheses as
+       first-order definitions become local MM0 definitions). Proofs lower in deduction form `G -> P`: hypotheses as
       projections, λ as `exp`/`iald`, application as `mpd` or instantiation (`eale`, or `isset`
       with `eexda`), the logical eliminators, `Eq.rec`/`Eq.mpr`/`congrArg` by congruence, and
       `eqv` for α-renaming (every lowering picks fresh names; `eqv` reconciles them). All of
@@ -292,13 +454,14 @@ theorem of the proof file. So modularization is about the proof side:
       (the bridge's `ifc`), `dite` in proofs (case split), `if`'s equation lemmas, `eq_true` and
       friends, function equality (pointwise), `congrFun'`/`congr`, `image` (the bridge's `imgc`
       with its `mem_image` schema), a cache so one Lean expression lowers to one MM0 expression.
-      Theorems generic in a predicate, function or proposition are inlined at each use.
-- [ ] Next: inlining copies a generic proof (e.g. `mem_sep`) at every use, and some `Graphs`/`Pt`
-      theorems then exceed MM0's 55 bound variables per theorem. Specialize instead: one auxiliary
-      MM0 theorem per distinct instantiation (abstracting the surrounding variables it mentions).
-      Also open: `IsTGUniverse` (its fourth clause quantifies over Lean functions `V → V`; it
-      needs a bridge to `tg.mm0`'s set-level `weqnt`). `Graphs` and `Pt` lower 21 of 26 theorems
-      today, pending these.
+       Generic theorems are emitted as MM0 schemas and cited, with large subproofs extracted
+       into auxiliaries to respect MM0's bound-variable limit.
+- [x] `Sep`, `Pt` and `Graphs` compile and verify with their required dependencies.
+       `IsTGUniverse`'s function/graph correspondence is checked in Lean, and graph-witness
+       elimination uses checked MM0 evaluator laws. The earlier `?a: {nat}` failures are fixed.
+- [ ] Complete the generic deep term/inductive interpretation before extending the transitional
+       type-specific semantic rules. Keep the full proof and fidelity gates failing until both
+       obligations are discharged.
 - [ ] λ, Π, application, `let`, sorts and levels (monomorphized), definitional unfolding, β, η,
       proof irrelevance. Interpretation of a constant as an MM0 definition, and a set.mm proof
       that its value is a member of its type.

@@ -8,6 +8,7 @@ import "recursors.mm1";
 -- its congruence lemmas from `derive-eq` (`@_`), which is what the compiler
 -- uses to rewrite under `Eq.rec` motives, `congrArg` and instantiation.
 
+
 theorem elseqd (h1: $ G -> a = b $) (h2: $ G -> c = d $): $ G -> (a es. c <-> b es. d) $ =
 '(bitrd (syl elseq1 h1) (syl elseq2 h2));
 theorem elseq1d (h: $ G -> a = b $): $ G -> (a es. c <-> b es. c) $ = '(syl elseq1 h);
@@ -16,6 +17,16 @@ do (apply (register-eqd 'wel) '(elseqd elseq1d elseq2d));
 theorem cveqd (h: $ G -> a = b $): $ G -> cv a == cv b $ = '(syl cveq h);
 do (apply (register-eqd 'cv) '(cveqd));
 do ((derive-eq) 'wcel);
+
+-- Finite-ordinal representation for Lean Nat (MM0's nat sort itself is the
+-- ambient set domain). NatFidelity.lean certifies these meanings. Natural
+-- quantifiers must be guarded by membership in nomc, never range over all sets.
+local def nzc {.z: nat}: set = $ {z | F.} $;
+@_ local def nsc (A: set) {.z: nat}: set = $ {z | z e. A \/ cv z == A} $;
+@_ local def nindc (A: set) {.n: nat}: wff =
+  $ nzc ee. A /\ A. n (cv n ee. A -> nsc (cv n) ee. A) $;
+local def nomc {.n .I: nat}: set =
+  $ {n | A. I (nindc (cv I) -> cv n ee. cv I)} $;
 
 --| `upair` on classes.
 @_ local def upc (A B: set) {.x: nat}: set = $ {x | cv x == A \/ cv x == B} $;
@@ -175,3 +186,600 @@ theorem sbseq1c {x: nat} (a b: nat) (A: set x): $ a = b -> S[a / x] A == S[b / x
 --| equality of a lowered definition and its body).
 theorem issetqi (A B: set) (h: $ A == B $) (p: $ isset B $): $ isset A $ =
 '(mpbir (ax_mp isseteq h) p);
+-- Introduce a dummy, then keep the proof. `!` does not create dummies; a bound
+-- variable written in a term must already exist or be opened by `!!` first.
+theorem keep {x: nat} (h: $ p $): $ p $ = 'h;
+
+-- `wtgu` is the set-form universe predicate. Lowering projects it onto the
+-- class form (`cv` membership, quantifiers outside the implications).
+theorem df_sss {z: nat} (a b: nat): $ a Cs b <-> A. z (z es. a -> z es. b) $ = 'biid;
+theorem df_wtgu {y z p: nat} (u: nat):
+  $ wtgu u <->
+    (A. y (y es. u -> A. z (z es. y -> z es. u)) /\
+     A. y (y es. u -> A. z (z Cs y -> z es. u)) /\
+     A. y (y es. u -> E. p (p es. u /\ A. z (z Cs y -> z es. p))) /\
+     A. y (y Cs u -> (weqnt y u \/ y es. u))) $ = 'biid;
+theorem es2cv (a b: nat): $ a es. b <-> cv a ee. cv b $ = '(bicom cvelcv);
+theorem wtguc1e {y z: nat} (u: nat):
+  $ A. y (y es. u -> A. z (z es. y -> z es. u)) <->
+    A. y (A. z (cv y ee. cv u -> cv z ee. cv y -> cv z ee. cv u)) $ =
+'(!! aleqi y
+  (bitr
+    (bitr
+      (imeq2i (!! aleqi z
+        (bitr (imeq2i (! es2cv z u)) (imeq1i (! es2cv z y)))))
+      (imeq1i (! es2cv y u)))
+    (bicom (!! alim1 z))));
+theorem wtguc1r {y z y2 z2: nat} (u: nat):
+  $ A. y (A. z (cv y ee. cv u -> cv z ee. cv y -> cv z ee. cv u)) <->
+    A. y2 (A. z2 (cv y2 ee. cv u -> cv z2 ee. cv y2 -> cv z2 ee. cv u)) $ =
+'(!! cbval y y2
+  (bitrd
+    (a1i (!! cbval z z2
+      (imeqd biidd
+        (imeqd (wceleq1d (cveqd id)) (wceleq1d (cveqd id))))))
+    (!! aleqd z2
+      (imeqd (wceleq1d (cveqd id))
+        (imeqd (wceleq2d (cveqd id)) biidd)))));
+theorem wtguc1 {y z y2 z2: nat} (u: nat):
+  $ A. y (y es. u -> A. z (z es. y -> z es. u)) ->
+    A. y2 (A. z2 (cv y2 ee. cv u -> cv z2 ee. cv y2 -> cv z2 ee. cv u)) $ =
+'(bi1i (bitr (!! wtguc1e y z) (!! wtguc1r y z y2 z2)));
+theorem wtgu_c1 {y2 z2: nat} (u: nat):
+  $ wtgu u -> A. y2 (A. z2 (cv y2 ee. cv u -> cv z2 ee. cv y2 -> cv z2 ee. cv u)) $ =
+'(syl (!! wtguc1 y z y2 z2) (syl (anwl (anwl anl)) (bi1i (!! df_wtgu y z p))));
+theorem ssscv {v w: nat} (a b: nat):
+  $ a Cs b <-> A. w (cv w ee. cv a -> cv w ee. cv b) $ =
+'(bitr (!! df_sss v)
+  (!! cbval v w
+    (imeqd
+      (bitrd (elseq1d id) (a1i (! es2cv w a)))
+      (bitrd (elseq1d id) (a1i (! es2cv w b))))));
+theorem wtguc2e {y z w: nat} (u: nat):
+  $ A. y (y es. u -> A. z (z Cs y -> z es. u)) <->
+    A. y (A. z (cv y ee. cv u -> A. w (cv w ee. cv z -> cv w ee. cv y) -> cv z ee. cv u)) $ =
+'(!! aleqi y
+  (bitr
+    (bitr
+      (imeq2i (!! aleqi z
+        (bitr (imeq2i (! es2cv z u)) (imeq1i (!! ssscv v w)))))
+      (imeq1i (! es2cv y u)))
+    (bicom (!! alim1 z))));
+theorem wtguc2r {y z w y2 z2: nat} (u: nat):
+  $ A. y (A. z (cv y ee. cv u -> A. w (cv w ee. cv z -> cv w ee. cv y) -> cv z ee. cv u)) <->
+    A. y2 (A. z2 (cv y2 ee. cv u -> A. w (cv w ee. cv z2 -> cv w ee. cv y2) -> cv z2 ee. cv u)) $ =
+'(!! cbval y y2
+  (bitrd
+    (a1i (!! cbval z z2
+      (imeqd biidd
+        (imeqd
+          (!! aleqd w (imeqd (wceleq2d (cveqd id)) biidd))
+          (wceleq1d (cveqd id))))))
+    (!! aleqd z2
+      (imeqd (wceleq1d (cveqd id))
+        (imeqd
+          (!! aleqd w (imeqd biidd (wceleq2d (cveqd id))))
+          biidd)))));
+theorem wtguc2 {y z y2 z2 w: nat} (u: nat):
+  $ A. y (y es. u -> A. z (z Cs y -> z es. u)) ->
+    A. y2 (A. z2 (cv y2 ee. cv u -> A. w (cv w ee. cv z2 -> cv w ee. cv y2) -> cv z2 ee. cv u)) $ =
+'(bi1i (bitr (!! wtguc2e y z w) (!! wtguc2r y z w y2 z2)));
+theorem wtgu_c2 {y2 z2 w: nat} (u: nat):
+  $ wtgu u ->
+    A. y2 (A. z2 (cv y2 ee. cv u -> A. w (cv w ee. cv z2 -> cv w ee. cv y2) -> cv z2 ee. cv u)) $ =
+'(syl (!! wtguc2 y z y2 z2 w) (syl (anwl (anwl anr)) (bi1i (!! df_wtgu y z p))));
+theorem wtguc3e {y z p w: nat} (u: nat):
+  $ A. y (y es. u -> E. p (p es. u /\ A. z (z Cs y -> z es. p))) <->
+    A. y (cv y ee. cv u -> E. p (cv p ee. cv u /\
+      A. z (A. w (cv w ee. cv z -> cv w ee. cv y) -> cv z ee. cv p))) $ =
+'(!! aleqi y
+  (bitr
+    (imeq2i (!! exeqi p
+      (aneqi (! es2cv p u)
+        (!! aleqi z
+          (bitr (imeq2i (! es2cv z p)) (imeq1i (!! ssscv v w)))))))
+    (imeq1i (! es2cv y u))));
+theorem wtguc3r {y z p w y2 z2 q: nat} (u: nat):
+  $ A. y (cv y ee. cv u -> E. p (cv p ee. cv u /\
+      A. z (A. w (cv w ee. cv z -> cv w ee. cv y) -> cv z ee. cv p))) <->
+    A. y2 (cv y2 ee. cv u -> E. q (cv q ee. cv u /\
+      A. z2 (A. w (cv w ee. cv z2 -> cv w ee. cv y2) -> cv z2 ee. cv q))) $ =
+'(bitr
+  (!! aleqi y (imeq2i (!! exeqi p (aneq2i (!! cbval z z2
+    (imeqd
+      (!! aleqd w (imeqd (wceleq2d (cveqd id)) biidd))
+      (wceleq1d (cveqd id))))))))
+  (bitr
+    (!! aleqi y (imeq2i (!! cbvex p q
+      (aneqd
+        (wceleq1d (cveqd id))
+        (!! aleqd z2 (imeqd biidd (wceleq2d (cveqd id))))))))
+    (!! cbval y y2
+      (imeqd
+        (wceleq1d (cveqd id))
+        (!! exeqd q
+          (aneqd biidd
+            (!! aleqd z2
+              (imeqd
+                (!! aleqd w (imeqd biidd (wceleq2d (cveqd id))))
+                biidd))))))));
+theorem wtguc3 {y z p y2 z2 q w: nat} (u: nat):
+  $ A. y (y es. u -> E. p (p es. u /\ A. z (z Cs y -> z es. p))) ->
+    A. y2 (cv y2 ee. cv u -> E. q (cv q ee. cv u /\
+      A. z2 (A. w (cv w ee. cv z2 -> cv w ee. cv y2) -> cv z2 ee. cv q))) $ =
+'(bi1i (bitr (!! wtguc3e y z p w) (!! wtguc3r y z p w y2 z2 q)));
+theorem wtgu_c3 {y2 z2 q w: nat} (u: nat):
+  $ wtgu u ->
+    A. y2 (cv y2 ee. cv u -> E. q (cv q ee. cv u /\
+      A. z2 (A. w (cv w ee. cv z2 -> cv w ee. cv y2) -> cv z2 ee. cv q))) $ =
+'(syl (!! wtguc3 y z p y2 z2 q w) (syl (anwl anr) (bi1i (!! df_wtgu y z p))));
+theorem wtguc4e {y w: nat} (u: nat):
+  $ A. y (y Cs u -> (weqnt y u \/ y es. u)) <->
+    A. y (A. w (cv w ee. cv y -> cv w ee. cv u) -> (weqnt y u \/ cv y ee. cv u)) $ =
+'(!! aleqi y
+  (bitr (imeq2i (oreq2i (! es2cv y u))) (imeq1i (!! ssscv v w))));
+theorem wtguc4r {y w y2: nat} (u: nat):
+  $ A. y (A. w (cv w ee. cv y -> cv w ee. cv u) -> (weqnt y u \/ cv y ee. cv u)) <->
+    A. y2 (A. w (cv w ee. cv y2 -> cv w ee. cv u) -> (weqnt y2 u \/ cv y2 ee. cv u)) $ =
+'(!! cbval y y2
+  (imeqd
+    (!! aleqd w (imeqd (wceleq2d (cveqd id)) biidd))
+    (bitrd (oreq1d (weqnteqd id eqidd)) (oreq2d (wceleq1d (cveqd id))))));
+theorem wtguc4 {y y2 w: nat} (u: nat):
+  $ A. y (y Cs u -> (weqnt y u \/ y es. u)) ->
+    A. y2 (A. w (cv w ee. cv y2 -> cv w ee. cv u) -> (weqnt y2 u \/ cv y2 ee. cv u)) $ =
+'(bi1i (bitr (!! wtguc4e y w) (!! wtguc4r y w y2)));
+theorem wtgu_c4 {y2 w: nat} (u: nat):
+  $ wtgu u ->
+    A. y2 (A. w (cv w ee. cv y2 -> cv w ee. cv u) -> (weqnt y2 u \/ cv y2 ee. cv u)) $ =
+'(syl (!! wtguc4 y y2 w) (syl anr (bi1i (!! df_wtgu y z p))));
+
+-- Equinumerosity opens a set-of-pairs witness. The lowerer derives the
+-- function laws for fibre-choice evaluation before lowering a Lean minor
+-- premise that uses the corresponding function witness.
+theorem nocontra (a: wff): $ (a <-> ~a) -> F. $ =
+'(sylc absurd
+  (syl (syl (bi1i imfal) (a2i (com12 absurd))) bi1)
+  (mpd (syl (syl (bi1i imfal) (a2i (com12 absurd))) bi1) bi2));
+-- The unique member of a class is `gch` of it.
+theorem mem_eq (z w: nat) (A: set) (h: $ w e. A $): $ z = w -> z e. A $ =
+'(mpd (a1i h) (bi2d eleq1));
+theorem gchuniq {w z v: nat} (A: set) (h1: $ w e. A $) (h2: $ A. v (v e. A -> v = w) $):
+  $ cv w == gch A $ =
+(focus
+  (have 'exA $ E. z (z e. A) $ '(!! iexie z (mem_eq h1)))
+  (have 've $ cv v == gch A -> v e. A $ '(mpd (a1i exA) (com12 (! ax_gch2 v z))))
+  (have 'vw $ cv v == gch A -> v = w $ '(syl (ax_mp (!! eal v) h2) ve))
+  (have 'cvw $ cv v == gch A -> cv w == cv v $ '(cveqd (eqcomd vw)))
+  (have 'goal $ cv v == gch A -> cv w == gch A $ '(eqstrd cvw id))
+  '(ax_mp (mpbi (bicom (!! eexb v)) (ax_gen goal)) (!! ax_gch1 v)));
+
+theorem df_weqnt {F p q z z2 w w2: nat} (y u: nat):
+  $ weqnt y u <->
+    E. F (
+      A. p (p es. F -> E. z E. w (z es. y /\ w es. u /\ wkp z w p)) /\
+      A. z (z es. y -> E. w E. p (p es. F /\ wkp z w p)) /\
+      A. z A. w A. w2 A. p A. q
+        (p es. F -> q es. F -> wkp z w p -> wkp z w2 q -> w = w2) /\
+      A. z A. z2 A. w A. p A. q
+        (p es. F -> q es. F -> wkp z w p -> wkp z2 w q -> z = z2) /\
+      A. w (w es. u -> E. z E. p (p es. F /\ wkp z w p))) $ = 'biid;
+theorem weqnt_open {G p q z z2 w w2: nat} (y u: nat) (h: $ weqnt y u $):
+  $ E. G (
+      A. p (p es. G -> E. z E. w (z es. y /\ w es. u /\ wkp z w p)) /\
+      A. z (z es. y -> E. w E. p (p es. G /\ wkp z w p)) /\
+      A. z A. w A. w2 A. p A. q
+        (p es. G -> q es. G -> wkp z w p -> wkp z w2 q -> w = w2) /\
+      A. z A. z2 A. w A. p A. q
+        (p es. G -> q es. G -> wkp z w p -> wkp z2 w q -> z = z2) /\
+      A. w (w es. u -> E. z E. p (p es. G /\ wkp z w p))) $ =
+'(ax_mp (bi1i (!! df_weqnt G p q z z2 w w2)) h);
+-- Totality of the pair-graph at `z`, instantiated.
+theorem pair_tot {w p z G: nat} (S: nat)
+    (hz: $ z es. S $)
+    (c2: $ A. z (z es. S -> E. w E. p (p es. G /\ wkp z w p)) $):
+  $ E. w E. p (p es. G /\ wkp z w p) $ =
+'(ax_mp (ax_mp (!! eal z) c2) hz);
+-- Pointwise unfolding and coordinate uniqueness for the existing Kuratowski
+-- pair predicate. These are proofs about wsng/wupr/wkp, not new encodings.
+theorem app_df_sng {k: nat} (a X: nat):
+  $ wsng a X <-> A. k (k es. X <-> k = a) $ = 'biid;
+theorem app_df_upr {k: nat} (a b X: nat):
+  $ wupr a b X <-> A. k (k es. X <-> (k = a \/ k = b)) $ = 'biid;
+theorem app_df_kp {k: nat} (a b X: nat):
+  $ wkp a b X <-> A. k (k es. X <-> (wsng a k \/ wupr a b k)) $ = 'biid;
+theorem app_sng_at (a X i: nat):
+  $ wsng a X -> (i es. X <-> i = a) $ =
+'(syl (!! eale k (bieqd elseq1 eqeq1)) (bi1i (!! app_df_sng k)));
+theorem app_upr_at (a b X i: nat):
+  $ wupr a b X -> (i es. X <-> (i = a \/ i = b)) $ =
+'(syl (!! eale k (bieqd elseq1 (oreqd eqeq1 eqeq1))) (bi1i (!! app_df_upr k)));
+theorem app_kp_at (a b X i: nat):
+  $ wkp a b X -> (i es. X <-> (wsng a i \/ wupr a b i)) $ =
+'(syl (!! eale k (bieqd elseq1 (oreqd (wsngeqd eqidd id) (wupreqd eqidd eqidd id)))) (bi1i (!! app_df_kp k)));
+theorem app_sng_selfd (a X: nat) (h: $ H -> wsng a X $): $ H -> a es. X $ =
+'(mpbiri eqid (syl app_sng_at h));
+theorem app_upr_leftd (a b X: nat) (h: $ H -> wupr a b X $): $ H -> a es. X $ =
+'(mpbiri (orl eqid) (syl app_upr_at h));
+theorem app_upr_rightd (a b X: nat) (h: $ H -> wupr a b X $): $ H -> b es. X $ =
+'(mpbiri (orr eqid) (syl app_upr_at h));
+theorem app_sng_eqd (a c X: nat) (h1: $ H -> wsng a X $) (h2: $ H -> wsng c X $): $ H -> a = c $ =
+'(mpbid (syl app_sng_at h2) (app_sng_selfd h1));
+theorem app_sng_uprd (a c d X: nat) (h1: $ H -> wsng a X $) (h2: $ H -> wupr c d X $): $ H -> (c = a /\ d = a) $ =
+'(iand (mpbid (syl app_sng_at h1) (app_upr_leftd h2)) (mpbid (syl app_sng_at h1) (app_upr_rightd h2)));
+theorem app_sng_exists {X: nat} (a: nat): $ E. X wsng a X $ =
+'(mpbir (!! exeqi X (!! app_df_sng k)) (!! sngex X k));
+theorem app_upr_exists {X: nat} (a b: nat): $ E. X wupr a b X $ =
+'(mpbir (!! exeqi X (!! app_df_upr k)) (!! upairex X k));
+theorem app_sng_kp_firstd (a c d X P: nat)
+    (h1: $ H -> wsng a X $) (h2: $ H -> wkp c d P $) (hx: $ H -> X es. P $):
+  $ H -> a = c $ =
+'(mpd (mpbid (syl app_kp_at h2) hx)
+  (eorda (app_sng_eqd (anwl h1) anr)
+    (eqcomd (syl anl (app_sng_uprd (anwl h1) anr)))));
+theorem app_kp_firstd (a b c d P: nat)
+    (h1: $ H -> wkp a b P $) (h2: $ H -> wkp c d P $): $ H -> a = c $ =
+'(mpi (!! app_sng_exists X)
+  (!! eexda X
+    (app_sng_kp_firstd anr (anwl h2)
+      (mpbird (syl app_kp_at (anwl h1)) (syl orl anr)))));
+theorem app_eq_choices (a b d: nat)
+    (h1: $ H -> (b = a \/ b = d) $) (h2: $ H -> (d = a \/ d = b) $): $ H -> b = d $ =
+'(mpd h1 (eorda
+  (mpd (anwl h2) (eorda (eqtr4d (anwl anr) anr) (eqcomd anr)))
+  anr));
+theorem app_upr_agreed (a b d X: nat)
+    (h1: $ H -> wupr a b X $) (h2: $ H -> wupr a d X $): $ H -> b = d $ =
+'(app_eq_choices
+  (mpbid (syl app_upr_at h2) (app_upr_rightd h1))
+  (mpbid (syl app_upr_at h1) (app_upr_rightd h2)));
+theorem app_kp_degenerated (a d P: nat)
+    (h1: $ H -> wkp a a P $) (h2: $ H -> wkp a d P $): $ H -> d = a $ =
+'(mpi (!! app_upr_exists X)
+  (!! eexda X
+    (mpd
+      (mpbid (syl app_kp_at (anwl h1))
+        (mpbird (syl app_kp_at (anwl h2)) (syl orr anr)))
+      (eorda
+        (mpbid (syl app_sng_at anr) (app_upr_rightd (anwl anr)))
+        (syl (eori id id) (mpbid (syl app_upr_at anr) (app_upr_rightd (anwl anr))))))));
+theorem app_kp_samesecondd (a b d P: nat)
+    (h1: $ H -> wkp a b P $) (h2: $ H -> wkp a d P $): $ H -> b = d $ =
+'(mpi (!! app_upr_exists X)
+  (!! eexda X
+    (mpd
+      (mpbid (syl app_kp_at (anwl h2))
+        (mpbird (syl app_kp_at (anwl h1)) (syl orr anr)))
+      (eorda
+        (eqtr4d
+          (mpbid (syl app_sng_at anr) (app_upr_rightd (anwl anr)))
+          (app_kp_degenerated
+            (mpbid
+              (wkpeqd eqidd
+                (mpbid (syl app_sng_at anr) (app_upr_rightd (anwl anr))) eqidd)
+              (anwl (anwl h1)))
+            (anwl (anwl h2))))
+        (app_upr_agreed (anwl anr) anr)))));
+theorem app_kp_secondd (a b c d P: nat)
+    (h1: $ H -> wkp a b P $) (h2: $ H -> wkp c d P $): $ H -> b = d $ =
+'(app_kp_samesecondd h1
+  (mpbid (wkpeqd (eqcomd (app_kp_firstd h1 h2)) eqidd eqidd) h2));
+
+-- c1 supplies a representation of each graph member with its value in U.
+-- Coordinate uniqueness transfers that membership to any other representation.
+theorem app_graph_c1_at {p z w: nat} (q G S U: nat)
+    (c1: $ A. p (p es. G -> E. z E. w (z es. S /\ w es. U /\ wkp z w p)) $):
+  $ q es. G -> E. z E. w (z es. S /\ w es. U /\ wkp z w q) $ =
+'(ax_mp (!! eale p (imeqd elseq1
+  (!! exeqd z (!! exeqd w (aneqd biidd (wkpeqd eqidd eqidd id)))))) c1);
+theorem app_graph_value_in {p z w: nat} (q v t G S U: nat)
+    (h1: $ H -> wkp t v q $) (h2: $ H -> q es. G $)
+    (c1: $ A. p (p es. G -> E. z E. w (z es. S /\ w es. U /\ wkp z w p)) $):
+  $ H -> v es. U $ =
+'(mpd (syl (app_graph_c1_at c1) h2)
+  (!! eexd z (!! eexd w (exp
+    (mpbird
+      (elseq1d (app_kp_secondd (anwl h1) (syl anr anr)))
+      (syl anr (syl anl anr)))))));
+theorem app_graph_total_at {z w p: nat} (t G S: nat)
+    (ht: $ t es. S $)
+    (c2: $ A. z (z es. S -> E. w E. p (p es. G /\ wkp z w p)) $):
+  $ E. w E. p (p es. G /\ wkp t w p) $ =
+'(ax_mp (ax_mp (!! eale z
+  (imeqd elseq1 (!! exeqd w (!! exeqd p (aneqd biidd (wkpeqd id eqidd eqidd)))))) c2) ht);
+theorem app_graph_total_rename {w p j k: nat} (t G: nat):
+  $ E. w E. p (p es. G /\ wkp t w p) <-> E. j E. k (k es. G /\ wkp t j k) $ =
+'(!! cbvex w j
+  (bitrd
+    (a1i (!! cbvex p k (aneqd elseq1 (wkpeqd eqidd eqidd id))))
+    (!! exeqd k (aneqd biidd (wkpeqd eqidd id eqidd)))));
+theorem app_graph_witness {w p: nat} (j k t G U: nat)
+    (h1: $ H -> j es. U $) (h2: $ H -> k es. G $) (h3: $ H -> wkp t j k $):
+  $ H -> E. w (w es. U /\ E. p (p es. G /\ wkp t w p)) $ =
+'(syl (!! iexe w
+    (aneqd elseq1 (!! exeqd p (aneqd biidd (wkpeqd eqidd id eqidd)))))
+  (iand h1 (syl (!! iexe p (aneqd elseq1 (wkpeqd eqidd eqidd id))) (iand h2 h3))));
+
+-- Totality gives a pair for t; c1 and coordinate uniqueness put its value in U.
+theorem app_in {p w v t G: nat} (S U: nat)
+    (ht: $ t es. S $)
+    (c1: $ A. p (p es. G -> E. z E. w (z es. S /\ w es. U /\ wkp z w p)) $)
+    (c2: $ A. z (z es. S -> E. w E. p (p es. G /\ wkp z w p)) $):
+  $ E. w (w es. U /\ E. p (p es. G /\ wkp t w p)) $ =
+'(ax_mp
+  (!! eex j (!! eex k
+    (!! app_graph_witness w p
+      (!! app_graph_value_in p z w anr anl c1) anl anr)))
+  (mpbi (!! app_graph_total_rename w p j k) (app_graph_total_at ht c2)));
+
+-- Evaluation of a functional graph by global choice of its fibre.
+theorem graph_fibre_el {v q: nat} (G t a: nat):
+  $ a e. {v | E. q (q es. G /\ wkp t v q)} <-> E. q (q es. G /\ wkp t a q) $ =
+'(!! elabe v (!! exeqd q (aneqd biidd (wkpeqd eqidd id eqidd))));
+theorem graph_gchuniqd {w z v: nat} (H: wff w) (A: set)
+    (h1: $ H -> w e. A $) (h2: $ H -> A. v (v e. A -> v = w) $):
+  $ H -> cv w == gch A $ =
+(focus
+  (have 'exA $ H -> E. z (z e. A) $ '(syl (!! iexe z eleq1) h1))
+  (have 've $ H /\ cv v == gch A -> v e. A $
+    '(sylc (! ax_gch2 v z $ A $) (anwl exA) anr))
+  (have 'vw $ H /\ cv v == gch A -> v = w $
+    '(mpd ve (anwl (syl (!! eal v) h2))))
+  '(mpi (!! ax_gch1 v) (!! eexda v (eqstrd (cveqd (eqcomd vw)) anr))));
+theorem graph_fun_valued {z w v p q: nat} (H: wff z w v p q) (G t a: nat)
+    (c3: $ H -> A. z A. w A. v A. p A. q
+      (p es. G -> q es. G -> wkp z w p -> wkp z v q -> w = v) $):
+  $ H -> p es. G -> q es. G -> wkp t w p -> wkp t a q -> w = a $ =
+'(syl (!! eal q) (syl (!! eal p)
+  (syl (!! eale v (!! aleqd p (!! aleqd q
+    (imeqd biidd (imeqd biidd (imeqd biidd
+      (imeqd (wkpeqd eqidd id eqidd) eqeq2)))))))
+    (syl (!! eal w)
+      (syl (!! eale z (!! aleqd w (!! aleqd v (!! aleqd p (!! aleqd q
+        (imeqd biidd (imeqd biidd (imeqd (wkpeqd id eqidd eqidd)
+          (imeqd (wkpeqd id eqidd eqidd) biidd))))))))) c3)))));
+theorem graph_eval_eqd {z w v p q: nat} (H: wff w p) (G t: nat)
+    (hp: $ H -> p es. G $) (hk: $ H -> wkp t w p $)
+    (c3: $ H -> A. z A. w A. v A. p A. q
+      (p es. G -> q es. G -> wkp z w p -> wkp z v q -> w = v) $):
+  $ H -> cv w == gch {v | E. q (q es. G /\ wkp t v q)} $ =
+'(!! graph_gchuniqd w r u
+  (mpbird (a1i (!! graph_fibre_el v q))
+    (syl (!! iexe q (aneqd elseq1 (wkpeqd eqidd eqidd id))) (iand hp hk)))
+  (!! iald u
+    (syl5 (bi1i (!! graph_fibre_el v q))
+      (!! eexd q (exp (eqcomd (mpd (syl anr anr)
+        (mpd (anwl hk)
+          (mpd (syl anl anr) (mpd (anwl hp) (anwl (graph_fun_valued c3))))))))))));
+theorem graph_shape_at {p z w: nat} (q G S U: nat):
+  $ A. p (p es. G -> E. z E. w (z es. S /\ w es. U /\ wkp z w p)) ->
+    q es. G -> E. z E. w (z es. S /\ w es. U /\ wkp z w q) $ =
+'(!! eale p (imeqd elseq1
+  (!! exeqd z (!! exeqd w (aneqd biidd (wkpeqd eqidd eqidd id))))));
+theorem graph_value_ind {p z w: nat} (q v t G S U: nat)
+    (h1: $ H -> wkp t v q $) (h2: $ H -> q es. G $)
+    (c1: $ H -> A. p (p es. G -> E. z E. w (z es. S /\ w es. U /\ wkp z w p)) $):
+  $ H -> v es. U $ =
+'(mpd (mpd h2 (syl graph_shape_at c1))
+  (!! eexd z (!! eexd w (exp
+    (mpbird
+      (elseq1d (app_kp_secondd (anwl h1) (syl anr anr)))
+      (syl anr (syl anl anr)))))));
+theorem graph_source_ind {p z w: nat} (q v t G S U: nat)
+    (h1: $ H -> wkp t v q $) (h2: $ H -> q es. G $)
+    (c1: $ H -> A. p (p es. G -> E. z E. w (z es. S /\ w es. U /\ wkp z w p)) $):
+  $ H -> t es. S $ =
+'(mpd (mpd h2 (syl graph_shape_at c1))
+  (!! eexd z (!! eexd w (exp
+    (mpbird
+      (elseq1d (app_kp_firstd (anwl h1) (syl anr anr)))
+      (syl anl (syl anl anr)))))));
+
+-- A class substitution is the existential lifting of its concrete body.
+theorem df_sbc_open {x w: nat} (A: set) (p: wff x):
+  $ sbc x A p <-> E. w (cv w == A /\ [w / x] p) $ = 'biid;
+theorem sbcex {x: nat} (A: set) (p: wff x):
+  $ sbc x A p <-> E. x (cv x == A /\ p) $ =
+'(bitr (!! df_sbc_open x w)
+  (!! cbvexh w x (nfan (nfeqs nfsv nfsv) nfsb1) nfv
+    (aneqd (eqseqd cveq eqsidd) (bicomd (syl sbq eqcom)))));
+theorem sbc_ex {x y: nat} (A: set) (p: wff x y):
+  $ sbc x A (E. y p) <-> E. y (sbc x A p) $ =
+'(bitr (!! sbcex x)
+  (bitr (!! exeqi x (bicom (!! exan1 y)))
+    (bitr (!! excomb x y) (!! exeqi y (bicom (!! sbcex x))))));
+theorem sbc_anr {x: nat} (A: set) (p: wff) (q: wff x):
+  $ sbc x A (p /\ q) <-> p /\ sbc x A q $ =
+'(bitr (!! sbcex x)
+  (bitr (!! exeqi x anlass)
+    (bitr (!! exan1 x) (aneq2i (bicom (!! sbcex x))))));
+
+-- Finite-ordinal foundations. Membership in nomc is the guard for natural
+-- quantifiers; the ambient nat sort still ranges over all sets.
+theorem nzc_el (a: nat): $ a e. nzc <-> F. $ = '(!! elabe z biidd);
+theorem nzc_set: $ isset nzc $ =
+'(ax_mp (!! issetss e z)
+  (ax_mp (!! eximi e (a1i (!! ax_gen z efal))) (!! emptyex e z)));
+theorem nsc_el (a: nat) (A: set):
+  $ a e. nsc A <-> (a e. A \/ cv a == A) $ =
+'(!! elabe z (oreqd eleq1 (eqseqd cveq eqsidd)));
+theorem nsc_cv_el (a b: nat):
+  $ a e. nsc (cv b) <-> (a es. b \/ a = b) $ =
+'(bitr nsc_el (oreqi elcv cveqb));
+
+-- Separation turns a class bounded by a set into a set.
+theorem isset_bound {z: nat} (a: nat) (B: set):
+  $ A. z (z e. B -> z es. a) -> isset B $ =
+'(syl (bi1i (ax_mp isseteq (!! abid2 z)))
+  (syl (!! issetss b z) (!! iexe b (!! aleqd z (imeqd biidd elseq2)))));
+theorem isset_subclass (A B: set) (hA: $ isset A $):
+  $ B C_ A -> isset B $ =
+'(mpi hA (!! eexd a (exp
+  (syl (!! isset_bound z) (!! iald z
+    (syld (syl ssel anl)
+      (syl6 (bi1i elcv) (bi2d (eleq2d anr)))))))));
+
+-- If a is in b and both a and b are in c, union c bounds successor a.
+-- Singleton existence, pairing, union and separation establish sethood.
+theorem nsc_boundd (a b c: nat)
+    (h1: $ H -> a es. b $) (h2: $ H -> a es. c $) (h3: $ H -> b es. c $):
+  $ H -> nsc (cv a) C_ suni c $ =
+'(!! iald z (syl5 (bi1i nsc_cv_el)
+  (syl6 (bi2i (!! elsuni y))
+    (eorda
+      (syl (!! iexe y (aneqd elseq2 elseq1)) (iand anr (anwl h2)))
+      (syl (!! iexe y (aneqd elseq2 elseq1))
+        (iand (mpbird (elseq1d anr) (anwl h1)) (anwl h3)))))));
+theorem nsc_cv_set (a: nat): $ isset (nsc (cv a)) $ =
+'(ax_mp (!! eex b
+  (mpi (!! app_upr_exists c)
+    (!! eexd c (exp
+      (syl (isset_subclass (suniset))
+        (nsc_boundd (app_sng_selfd anl) (app_upr_leftd anr) (app_upr_rightd anr)))))))
+  (!! app_sng_exists b));
+theorem nsc_set (A: set): $ isset A -> isset (nsc A) $ =
+'(!! eex a (mpbii nsc_cv_set (syl isseteq (nsceqd id))));
+
+theorem nindc_open {n: nat} (A: set):
+  $ nindc A <-> (nzc ee. A /\ A. n (cv n ee. A -> nsc (cv n) ee. A)) $ = 'biid;
+theorem nindc_zero (I: nat): $ nindc (cv I) -> nzc ee. cv I $ =
+'(syl anl (bi1i (!! nindc_open n)));
+theorem nindc_step (n I: nat):
+  $ nindc (cv I) -> cv n ee. cv I -> nsc (cv n) ee. cv I $ =
+'(syl (!! eale k (imeqd (wceleq1d cveq) (wceleq1d (nsceqd cveq))))
+  (syl anr (bi1i (!! nindc_open k))));
+theorem nomc_el {I: nat} (a: nat):
+  $ a e. nomc <-> A. I (nindc (cv I) -> cv a ee. cv I) $ =
+'(!! elabe n (!! aleqd I (imeqd biidd (wceleq1d cveq))));
+theorem nomc_cv {I: nat} (a: nat):
+  $ cv a ee. nomc <-> A. I (nindc (cv I) -> cv a ee. cv I) $ =
+'(bitr cvel (!! nomc_el I));
+theorem nomc_mem {I: nat} (A: set) (hA: $ isset A $):
+  $ A ee. nomc <-> A. I (nindc (cv I) -> A ee. cv I) $ =
+'(ax_mp (!! eex a
+  (mpbid (bieqd (wceleq1d id) (!! aleqd I (imeqd biidd (wceleq1d id))))
+    (a1i (!! nomc_cv I)))) hA);
+theorem nomc_min {I: nat} (a: nat):
+  $ nindc (cv I) -> cv a ee. nomc -> cv a ee. cv I $ =
+'(com12 (syl (!! eal I) (bi1i (!! nomc_cv I))));
+theorem nomc_zero: $ nzc ee. nomc $ =
+'(mpbir (!! nomc_mem I nzc_set) (!! ax_gen I nindc_zero));
+theorem nomc_succ (n: nat): $ cv n ee. nomc -> nsc (cv n) ee. nomc $ =
+'(mpbird (a1i (!! nomc_mem I (ax_mp nsc_set cvset)))
+  (!! iald I (com12 (syld nomc_min nindc_step))));
+theorem nomc_succ_class (A: set) (hA: $ isset A $):
+  $ A ee. nomc -> nsc A ee. nomc $ =
+'(mpi hA (!! eexd a (exp
+  (mpbid (wceleq1d (nsceqd anr))
+    (syl nomc_succ (mpbird (wceleq1d anr) anl))))));
+
+-- Sethood needs an inductive *set*, not merely an inductive class. Keep
+-- that prerequisite explicit until an inductive-set witness is supplied.
+theorem nomc_sub_ind {I: nat}:
+  $ nindc (cv I) -> nomc C_ cv I $ =
+'(!! iald a (syl5 (bi2i cvel) (syl6 (bi1i cvel) (!! nomc_min I))));
+theorem nomc_set_bound {I: nat}: $ nindc (cv I) -> isset nomc $ =
+'(syl (isset_subclass cvset) (!! nomc_sub_ind I));
+theorem nomc_set_exists {I: nat}: $ E. I nindc (cv I) -> isset nomc $ =
+'(!! eex I (!! nomc_set_bound I));
+theorem wcel_ab {n: nat} (A: set) (p: wff n):
+  $ A ee. {n | p} <-> sbc n A p $ =
+'(bitr (!! df_clel w)
+  (bitr (!! exeqi w (aneq2i (!! elab n))) (bicom (!! df_sbc_open n w))));
+theorem nomc_sep_mem {n: nat} (A: set) (p: wff n):
+  $ A ee. {n | cv n ee. nomc /\ p} <-> (A ee. nomc /\ sbc n A p) $ =
+'(bitr (!! wcel_ab n)
+  (bitr (!! sbcex n)
+    (bitr (!! exeqi n (bitr (ax_mp aneq2a (aneq1d (wceleq1d id))) anlass))
+      (bitr (!! exan1 n) (aneq2i (bicom (!! sbcex n)))))));
+theorem nomc_sep_at {n: nat} (p: wff n):
+  $ cv n ee. {n | cv n ee. nomc /\ p} <-> (cv n ee. nomc /\ p) $ =
+'(bitr cvel (!! abid n));
+theorem nomc_sep_at_var {n: nat} (m: nat) (p: wff n):
+  $ cv m ee. {n | cv n ee. nomc /\ p} <-> (cv m ee. nomc /\ [m / n] p) $ =
+'(bitr cvel (bitr (!! elab n)
+  (!! sbeh n (nfan nfv nfsb1) (aneqd (wceleq1d cveq) sbq))));
+theorem nomc_sep_subset {n: nat} (p: wff n):
+  $ {n | cv n ee. nomc /\ p} C_ nomc $ =
+'(!! ax_gen m (syl (bi1i cvel)
+  (syl anl (sylbi (bicom cvel) (bi1i (!! nomc_sep_at_var n))))));
+theorem nomc_sep_inductive {n m: nat} (p: wff n)
+    (hzero: $ sbc n nzc p $)
+    (hstep: $ A. m (cv m ee. nomc -> [m / n] p -> sbc n (nsc (cv m)) p) $):
+  $ nindc {n | cv n ee. nomc /\ p} $ =
+'(mpbir (!! nindc_open m)
+  (ian
+    (mpbir (!! nomc_sep_mem n) (ian nomc_zero hzero))
+    (!! ax_gen m
+      (sylibr (!! nomc_sep_mem n)
+        (iand
+          (syl nomc_succ (syl anl (bi1i (!! nomc_sep_at_var n))))
+          (mpd (syl anr (bi1i (!! nomc_sep_at_var n)))
+            (mpd (syl anl (bi1i (!! nomc_sep_at_var n)))
+              (a1i (ax_mp (!! eal m) hstep)))))))));
+theorem nomc_subset_class (B: set) (hs: $ isset B $) (hi: $ nindc B $):
+  $ nomc C_ B $ =
+'(ax_mp (!! eex I
+  (!! iald n
+    (syl5 (bi2i cvel)
+      (syl6 (bi1i cvel)
+        (syld
+          (mpd (mpbird (nindceqd id) (a1i hi)) (a1i (!! nomc_min I)))
+          (bi1d (wceleq2d id))))))) hs);
+
+-- Separation induction. n is the schema variable; m is a distinct natural
+-- quantifier, so its instances use [m/n] p and class substitution at successor.
+theorem nomc_induction {n m: nat} (p: wff n)
+    (hset: $ isset nomc $)
+    (hzero: $ sbc n nzc p $)
+    (hstep: $ A. m (cv m ee. nomc -> [m / n] p -> sbc n (nsc (cv m)) p) $):
+  $ A. m (cv m ee. nomc -> [m / n] p) $ =
+(focus
+  (have 'sub $ {n | cv n ee. nomc /\ p} C_ nomc $ '(!! nomc_sep_subset n))
+  (have 'bset $ isset {n | cv n ee. nomc /\ p} $
+    '(ax_mp (isset_subclass hset) sub))
+  (have 'bind $ nindc {n | cv n ee. nomc /\ p} $
+    '(!! nomc_sep_inductive n m hzero hstep))
+  (have 'least $ nomc C_ {n | cv n ee. nomc /\ p} $
+    '(nomc_subset_class bset bind))
+  '(!! ax_gen m
+    (syl (syl anr (bi1i (!! nomc_sep_at_var n)))
+      (syl (bi2i cvel) (syl (ax_mp ssel least) (bi1i cvel))))));
+theorem nomc_inductive: $ nindc nomc $ =
+'(mpbir (!! nindc_open n) (ian nomc_zero (!! ax_gen n nomc_succ)));
+theorem nomc_zero_witness {z: nat}:
+  $ E. z (cv z == nzc /\ cv z ee. nomc) $ =
+'(ax_mp (!! eximi z (iand anl (syl (bi2i cvel) anr)))
+  (mpbi (!! df_clel z) nomc_zero));
+theorem nomc_nonempty {z: nat}: $ E. z z e. nomc $ =
+'(ax_mp (!! eximi z anr) (mpbi (!! df_clel z) nomc_zero));
+theorem nomc_induction_of_inductive {n m I: nat} (p: wff n)
+    (hI: $ nindc (cv I) $)
+    (hzero: $ sbc n nzc p $)
+    (hstep: $ A. m (cv m ee. nomc -> [m / n] p -> sbc n (nsc (cv m)) p) $):
+  $ A. m (cv m ee. nomc -> [m / n] p) $ =
+'(!! nomc_induction n m (ax_mp (!! nomc_set_bound I) hI) hzero hstep);
+
+-- Evaluate class substitution using a checked sethood witness and equality
+-- congruence. The result formula is independent of the schema variable.
+theorem sbceval {n: nat} (A: set) (p: wff n) (q: wff)
+    (hA: $ isset A $) (h: $ cv n == A -> (p <-> q) $):
+  $ sbc n A p <-> q $ =
+'(bitr (!! sbcex n)
+  (bitr (!! exeqi n (ax_mp aneq2a h))
+    (bitr (!! exan2 n) (ax_mp bian1 hA))));
+theorem nsc_mem (A B: set) (hA: $ isset A $):
+  $ A ee. nsc B <-> (A ee. B \/ A == B) $ =
+'(ax_mp (!! eex a
+  (mpbid
+    (bieqd (wceleq1d id) (oreqd (wceleq1d id) (eqseqd id eqsidd)))
+    (a1i (bitr cvel (bitr nsc_el (oreq1i (bicom cvel))))))) hA);
+theorem nzc_or_pos_succ (A: set):
+  $ (A == nzc \/ nzc ee. A) -> (nsc A == nzc \/ nzc ee. nsc A) $ =
+'(syl orr (syl (bi2i (nsc_mem nzc_set)) (eori (syl orr eqscom) orl)));
+theorem nzc_no_members (A: set): $ ~A ee. nzc $ =
+'(mpbi imfal
+  (syl (!! eex a (syl (bi1i nzc_el) anr)) (bi1i (!! df_clel a))));
+theorem nzc_pos_not_zero (A: set): $ nzc ee. A -> ~A == nzc $ =
+'(sylib imfal (exp
+  (sylc absurd (a1i nzc_no_members) (mpbid (wceleq2d anr) anl))));
