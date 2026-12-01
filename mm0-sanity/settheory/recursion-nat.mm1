@@ -1,0 +1,983 @@
+-- Proof fragment: append only after the actual source bootstrap and
+-- nat-prelude.mm1 have been emitted. recursion.mm1 must already be imported.
+-- No declaration below adds an axiom or changes a recursion definition.
+
+theorem nr_no_two_cycle {x y: nat} (a b: nat):
+  $ a es. b -> b es. a -> F. $ =
+'(mpbi (imeqi cvelcv (imeq1i cvelcv))
+  (ax_mp (!! eale y (imeqd (wceleq2d cveq) (imeqd (wceleq1d cveq) biidd)))
+    (ax_mp (!! eale x (!! aleqd y
+        (imeqd (wceleq1d cveq) (imeqd (wceleq2d cveq) biidd))))
+      (!! cl_no_two_cycle x y))));
+
+theorem nr_no_self {x y: nat} (a: nat): $ ~a es. a $ =
+'(mpbi imfal (ax_mp imidm (!! nr_no_two_cycle x y)));
+
+theorem nr_new_key_fresh {x y: nat} (N S: nat):
+  $ cv S == nsc (cv N) -> ~S e. nsc (cv N) $ =
+'(mtbid (eleq2d id) (a1i (mtbir elcv (!! nr_no_self x y))));
+
+theorem nr_nat_successor_closed {n m j k: nat}:
+  $ A. m (cv m ee. nomc ->
+      A. j (cv j ee. cv m -> nsc (cv j) ee. nsc (cv m))) $ =
+(focus
+  (have 'zeroEq $ sbc n nzc
+      (A. j (cv j ee. cv n -> nsc (cv j) ee. nsc (cv n))) <->
+      A. j (cv j ee. nzc -> nsc (cv j) ee. nsc nzc) $
+    '(!! sbceval n nzc_set (!! aleqd j
+      (imeqd (wceleq2d id) (wceleq2d (nsceqd id))))))
+  (have 'base $ A. j (cv j ee. nzc -> nsc (cv j) ee. nsc nzc) $
+    '(!! ax_gen j (syl efal (mpbir imfal nzc_no_members))))
+  (have 'varEq $ [m / n] (A. j (cv j ee. cv n -> nsc (cv j) ee. nsc (cv n))) <->
+      A. j (cv j ee. cv m -> nsc (cv j) ee. nsc (cv m)) $
+    '(!! sbe n (!! aleqd j
+      (imeqd (wceleq2d cveq) (wceleq2d (nsceqd cveq))))))
+  (have 'succEq $ sbc n (nsc (cv m))
+      (A. j (cv j ee. cv n -> nsc (cv j) ee. nsc (cv n))) <->
+      A. k (cv k ee. nsc (cv m) -> nsc (cv k) ee. nsc (nsc (cv m))) $
+    '(!! sbceval n (ax_mp nsc_set cvset)
+      (!! cbvald j k
+        (imeqd (wceleqd (cveqd anr) anl)
+          (wceleqd (nsceqd (cveqd anr)) (nsceqd anl))))))
+  (have 'mono $ (A. j (cv j ee. cv m -> nsc (cv j) ee. nsc (cv m))) ->
+      A. k (cv k ee. nsc (cv m) -> nsc (cv k) ee. nsc (nsc (cv m))) $
+    '(!! iald k (!! nr_successor_member_step j id)))
+  (have 'step $ A. m (cv m ee. nomc ->
+      [m / n] (A. j (cv j ee. cv n -> nsc (cv j) ee. nsc (cv n))) ->
+      sbc n (nsc (cv m)) (A. j (cv j ee. cv n -> nsc (cv j) ee. nsc (cv n)))) $
+    '(!! ax_gen m (a1i (syl (bi2i succEq) (syl mono (bi1i varEq))))))
+  '(mpbi (!! aleqi m (imeq2i varEq))
+    (!! nat_induction n m (mpbir zeroEq base) step)));
+
+theorem nr_extend {p X Y P u T R i q k a d v c j t W D x z1 z2: nat}
+    (N G S b: nat) (hf: $ H -> nrfun N G $) (hs: $ H -> cv S == nsc (cv N) $):
+  $ H -> E. R (nrfun S R /\ nrval R S b /\
+      A. k A. a (k e. nsc (cv N) -> (nrval R k a <-> nrval G k a))) $ =
+'(!! nr_fresh_extend p X Y P u T R i q k a d v c j t W D x
+  hf hs (syl (!! nr_new_key_fresh z1 z2) hs));
+
+theorem nr_nat_zero_in_domain {n m: nat}:
+  $ A. m (cv m ee. nomc -> nzc ee. nsc (cv m)) $ =
+(focus
+  (have 'zeroEq $ sbc n nzc (nzc ee. nsc (cv n)) <-> nzc ee. nsc nzc $
+    '(!! sbceval n nzc_set (wceleq2d (nsceqd id))))
+  (have 'base $ nzc ee. nsc nzc $
+    '(mpbir (nsc_mem nzc_set) (orr eqsid)))
+  (have 'varEq $ [m / n] (nzc ee. nsc (cv n)) <-> nzc ee. nsc (cv m) $
+    '(!! sbe n (wceleq2d (nsceqd cveq))))
+  (have 'succEq $ sbc n (nsc (cv m)) (nzc ee. nsc (cv n)) <-> nzc ee. nsc (nsc (cv m)) $
+    '(!! sbceval n (ax_mp nsc_set cvset) (wceleq2d (nsceqd id))))
+  (have 'step $ A. m (cv m ee. nomc -> [m / n] (nzc ee. nsc (cv n)) ->
+      sbc n (nsc (cv m)) (nzc ee. nsc (cv n))) $
+    '(!! ax_gen m (a1i (syl (bi2i succEq) (syl (nr_mem_succ nzc_set) (bi1i varEq))))))
+  '(mpbi (!! aleqi m (imeq2i varEq)) (!! nat_induction n m (mpbir zeroEq base) step)));
+
+theorem nr_zero_domain_at {n m: nat} (N z: nat)
+    (hn: $ H -> cv N ee. nomc $) (hz: $ H -> cv z == nzc $):
+  $ H -> z e. nsc (cv N) $ =
+(focus
+  (have 'atN $ H -> nzc ee. nsc (cv N) $
+    '(mpd hn (a1i (ax_mp (!! eale m (imeqd (wceleq1d cveq)
+      (wceleq2d (nsceqd cveq)))) (!! nr_nat_zero_in_domain n m)))))
+  '(syl (bi1i cvel) (mpbird (wceleq1d hz) atN)));
+
+-- Order here is membership of finite ordinals. Both quantified operands in
+-- trichotomy are guarded by nomc; no comparison of arbitrary sets is claimed.
+theorem nr_nat_successor_gap {n m j k: nat} (A B: nat)
+    (hA: $ H -> cv A ee. nomc $) (hB: $ H -> cv B ee. cv A $):
+  $ H -> (nsc (cv B) ee. cv A \/ nsc (cv B) == cv A) $ =
+(focus
+  (have 'all $ H -> A. j (cv j ee. cv A -> nsc (cv j) ee. nsc (cv A)) $
+    '(mpd hA (a1i (ax_mp (!! eale m (imeqd (wceleq1d cveq)
+      (!! aleqd j (imeqd (wceleq2d cveq) (wceleq2d (nsceqd cveq))))))
+      (!! nr_nat_successor_closed n m j k)))))
+  (have 'point $ H -> nsc (cv B) ee. nsc (cv A) $
+    '(mpd hB (syl (!! eale j
+      (imeqd (wceleq1d cveq) (wceleq1d (nsceqd cveq)))) all)))
+  '(syl (bi1i (nsc_mem (ax_mp nsc_set cvset))) point));
+
+theorem nr_nat_trichotomy_zero {n m: nat}:
+  $ A. m (cv m ee. nomc ->
+      (cv m ee. nzc \/ (cv m == nzc \/ nzc ee. cv m))) $ =
+'(!! ax_gen m (syl
+  (eori (syl orr orr) (syl (syl orr orl) eqscom))
+  (syl (bi1i (nsc_mem nzc_set)) (ax_mp (!! eal m) (!! nr_nat_zero_in_domain n m)))));
+
+theorem nr_nat_trichotomy_step {n m j k a b: nat} (N: nat):
+  $ (A. a (cv a ee. nomc ->
+      (cv a ee. cv N \/ (cv a == cv N \/ cv N ee. cv a)))) ->
+    A. b (cv b ee. nomc ->
+      (cv b ee. nsc (cv N) \/
+        (cv b == nsc (cv N) \/ nsc (cv N) ee. cv b))) $ =
+(focus
+  (have 'cases $ (A. a (cv a ee. nomc ->
+      (cv a ee. cv N \/ (cv a == cv N \/ cv N ee. cv a)))) /\ cv b ee. nomc ->
+      (cv b ee. cv N \/ (cv b == cv N \/ cv N ee. cv b)) $
+    '(mpd anr (syl (!! eale a (imeqd (wceleq1d cveq)
+      (oreqd (wceleq1d cveq) (oreqd (eqseqd cveq eqsidd) (wceleq2d cveq))))) anl)))
+  (have 'less $ ((A. a (cv a ee. nomc ->
+      (cv a ee. cv N \/ (cv a == cv N \/ cv N ee. cv a)))) /\ cv b ee. nomc) /\
+      cv b ee. cv N -> (cv b ee. nsc (cv N) \/
+        (cv b == nsc (cv N) \/ nsc (cv N) ee. cv b)) $
+    '(syl orl (syl (nr_mem_succ cvset) anr)))
+  (have 'equal $ ((A. a (cv a ee. nomc ->
+      (cv a ee. cv N \/ (cv a == cv N \/ cv N ee. cv a)))) /\ cv b ee. nomc) /\
+      cv b == cv N -> (cv b ee. nsc (cv N) \/
+        (cv b == nsc (cv N) \/ nsc (cv N) ee. cv b)) $
+    '(syl orl (mpbird (a1i (nsc_mem cvset)) (syl orr anr))))
+  (have 'greater $ ((A. a (cv a ee. nomc ->
+      (cv a ee. cv N \/ (cv a == cv N \/ cv N ee. cv a)))) /\ cv b ee. nomc) /\
+      cv N ee. cv b -> (cv b ee. nsc (cv N) \/
+        (cv b == nsc (cv N) \/ nsc (cv N) ee. cv b)) $
+    '(syl (eori (syl orr orr) (syl (syl orr orl) eqscom))
+      (!! nr_nat_successor_gap n m j k (anwl anr) anr)))
+  '(!! iald b (exp (mpd cases
+    (eord (exp less) (eord (exp equal) (exp greater)))))));
+
+theorem nr_nat_trichotomy {n m a b n0 m0 j k: nat}:
+  $ A. m (cv m ee. nomc -> A. a (cv a ee. nomc ->
+      (cv a ee. cv m \/ (cv a == cv m \/ cv m ee. cv a)))) $ =
+(focus
+  (have 'zeroEq $ sbc n nzc (A. a (cv a ee. nomc ->
+      (cv a ee. cv n \/ (cv a == cv n \/ cv n ee. cv a)))) <->
+      A. a (cv a ee. nomc -> (cv a ee. nzc \/ (cv a == nzc \/ nzc ee. cv a))) $
+    '(!! sbceval n nzc_set (!! aleqd a (imeq2d
+      (oreqd (wceleq2d id) (oreqd (eqseqd eqsidd id) (wceleq1d id)))))))
+  (have 'varEq $ [m / n] (A. a (cv a ee. nomc ->
+      (cv a ee. cv n \/ (cv a == cv n \/ cv n ee. cv a)))) <->
+      A. a (cv a ee. nomc -> (cv a ee. cv m \/ (cv a == cv m \/ cv m ee. cv a))) $
+    '(!! sbe n (!! aleqd a (imeq2d
+      (oreqd (wceleq2d cveq) (oreqd (eqseqd eqsidd cveq) (wceleq1d cveq)))))))
+  (have 'succEq $ sbc n (nsc (cv m)) (A. a (cv a ee. nomc ->
+      (cv a ee. cv n \/ (cv a == cv n \/ cv n ee. cv a)))) <->
+      A. b (cv b ee. nomc -> (cv b ee. nsc (cv m) \/
+        (cv b == nsc (cv m) \/ nsc (cv m) ee. cv b))) $
+    '(!! sbceval n (ax_mp nsc_set cvset)
+      (!! cbvald a b (imeqd (wceleq1d (cveqd anr))
+        (oreqd (wceleqd (cveqd anr) anl)
+          (oreqd (eqseqd (cveqd anr) anl) (wceleqd anl (cveqd anr))))))))
+  (have 'step $ A. m (cv m ee. nomc ->
+      [m / n] (A. a (cv a ee. nomc ->
+        (cv a ee. cv n \/ (cv a == cv n \/ cv n ee. cv a)))) ->
+      sbc n (nsc (cv m)) (A. a (cv a ee. nomc ->
+        (cv a ee. cv n \/ (cv a == cv n \/ cv n ee. cv a))))) $
+    '(!! ax_gen m (a1i (syl (bi2i succEq)
+      (syl (!! nr_nat_trichotomy_step n0 m0 j k a b) (bi1i varEq))))))
+  '(mpbi (!! aleqi m (imeq2i varEq))
+    (!! nat_induction n m (mpbir zeroEq (!! nr_nat_trichotomy_zero n0 a)) step)));
+
+theorem nr_succ_domain_at {n m j k0: nat} (N k s: nat)
+    (hn: $ H -> cv N ee. nomc $) (hd: $ H -> k es. N $)
+    (hs: $ H -> cv s == nsc (cv k) $):
+  $ H -> s e. nsc (cv N) $ =
+(focus
+  (have 'all $ H -> A. j (cv j ee. cv N -> nsc (cv j) ee. nsc (cv N)) $
+    '(mpd hn (a1i (ax_mp (!! eale m (imeqd (wceleq1d cveq)
+      (!! aleqd j (imeqd (wceleq2d cveq) (wceleq2d (nsceqd cveq))))))
+      (!! nr_nat_successor_closed n m j k0)))))
+  (have 'atK $ H -> nsc (cv k) ee. nsc (cv N) $
+    '(mpd (syl (bi2i cvelcv) hd)
+      (syl (!! eale j (imeqd (wceleq1d cveq) (wceleq1d (nsceqd cveq)))) all)))
+  '(syl (bi1i cvel) (mpbird (wceleq1d hs) atK)));
+
+theorem nr_small_member_large (N S k: nat)
+    (hs: $ H -> cv S == nsc (cv N) $) (hd: $ H -> k es. N $):
+  $ H -> k es. S $ =
+'(syl (bi1i elcv) (mpbird (eleq2d hs)
+  (syl nr_el_succ (syl (bi2i elcv) hd))));
+
+theorem nrtrace_prefix_zero {n r i v k a b s z w n0 m0: nat} (H: wff n r i v)
+    (F: set n r) (Z: set) (N B T G: nat)
+    (hn: $ H -> cv N ee. nomc $) (ht: $ H -> nrtrace n r F Z B T $)
+    (hp: $ H -> A. i A. v (i e. nsc (cv N) -> (nrval G i v <-> nrval T i v)) $):
+  $ H -> E. z E. w (cv z == nzc /\ cv w == Z /\ nrval G z w) $ =
+(focus
+  (have 'domain $ H /\ (cv z == nzc /\ cv w == Z /\ nrval T z w) -> z e. nsc (cv N) $
+    '(!! nr_zero_domain_at n0 m0 (anwl hn) (syl anl (syl anl anr))))
+  (have 'point $ H /\ (cv z == nzc /\ cv w == Z /\ nrval T z w) ->
+      (cv z == nzc /\ cv w == Z /\ nrval G z w) $
+    '(iand (syl anl anr)
+      (mpbird (mpd domain (!! nr_prefix_at i v (anwl hp))) (syl anr anr))))
+  '(mpd (syl (!! nrtrace_zero n r k a b s z w) ht)
+    (!! eximd z (!! eximd w (exp point)))));
+
+theorem nrtrace_restrict_point {n r i v n0 m0 j0 k0 t0 x0 y0 u0 z0 w0: nat}
+    (H: wff n r i v) (F: set n r) (Z: set) (N S T G k a b s: nat)
+    (hn: $ H -> cv N ee. nomc $) (ht: $ H -> nrtrace n r F Z S T $)
+    (hS: $ H -> cv S == nsc (cv N) $)
+    (hp: $ H -> A. i A. v (i e. nsc (cv N) -> (nrval G i v <-> nrval T i v)) $)
+    (hd: $ H -> k es. N $) (hs: $ H -> cv s == nsc (cv k) $)
+    (ha: $ H -> nrval G k a $) (hb: $ H -> nrval G s b $):
+  $ H -> cv b == S[k / n] S[a / r] F $ =
+'(!! nrtrace_agree_step n r i v t0 x0 y0 u0 z0 w0 ht hp
+  (nr_small_member_large hS hd)
+  (syl nr_el_succ (syl (bi2i elcv) hd))
+  (!! nr_succ_domain_at n0 m0 j0 k0 hn hd hs) hs ha hb);
+
+theorem nrtrace_from_restriction
+    {n r i v k a b s z w n0 m0 j0 k0 t0 x0 y0 u0 z0 w0: nat}
+    (H: wff n r i v) (F: set n r) (Z: set) (N S T G: nat)
+    (hn: $ H -> cv N ee. nomc $) (ht: $ H -> nrtrace n r F Z S T $)
+    (hS: $ H -> cv S == nsc (cv N) $) (hf: $ H -> nrfun N G $)
+    (hp: $ H -> A. i A. v (i e. nsc (cv N) -> (nrval G i v <-> nrval T i v)) $):
+  $ H -> nrtrace n r F Z N G $ =
+(focus
+  (have 'zero $ H -> E. z E. w (cv z == nzc /\ cv w == Z /\ nrval G z w) $
+    '(!! nrtrace_prefix_zero n r i v k a b s z w n0 m0 hn ht hp))
+  (have 'point $ H /\ k es. N /\ cv s == nsc (cv k) /\ nrval G k a /\ nrval G s b ->
+      cv b == S[k / n] S[a / r] F $
+    '(!! nrtrace_restrict_point n r i v n0 m0 j0 k0 t0 x0 y0 u0 z0 w0
+      (anwl (anwl (anwl (anwl hn)))) (anwl (anwl (anwl (anwl ht))))
+      (anwl (anwl (anwl (anwl hS)))) (anwl (anwl (anwl (anwl hp))))
+      (anwl (anwl (anwl anr))) (anwl (anwl anr)) (anwl anr) anr))
+  (have 'step $ H -> A. k (k es. N -> A. a A. b A. s
+      (cv s == nsc (cv k) -> nrval G k a -> nrval G s b ->
+        cv b == S[k / n] S[a / r] F)) $
+    '(!! iald k (exp (!! iald a (!! iald b (!! iald s (exp (exp (exp point)))))))))
+  '(mpbird (a1i (!! nrtrace_open n r k a b s z w)) (iand (iand hf zero) step)));
+
+theorem nrtrace_restrict_exists
+    {n r i v k a b s z w n0 m0 j0 k0 t0 x0 y0 u0 z0 w0 i0 b0 q d p t u D G R: nat}
+    (H: wff n r) (F: set n r) (Z: set) (N S T: nat)
+    (hn: $ H -> cv N ee. nomc $) (ht: $ H -> nrtrace n r F Z S T $)
+    (hS: $ H -> cv S == nsc (cv N) $):
+  $ H -> E. R (nrtrace n r F Z N R /\
+      A. i A. v (i e. nsc (cv N) -> (nrval R i v <-> nrval T i v))) $ =
+(focus
+  (have 'trace $ H /\ (nrfun N G /\ A. i A. v
+      (i e. nsc (cv N) -> (nrval G i v <-> nrval T i v))) -> nrtrace n r F Z N G $
+    '(!! nrtrace_from_restriction n r i v k a b s z w n0 m0 j0 k0 t0 x0 y0 u0 z0 w0
+      (anwl hn) (anwl ht) (anwl hS) (syl anl anr) (syl anr anr)))
+  (have 'seed $ H /\ (nrfun N G /\ A. i A. v
+      (i e. nsc (cv N) -> (nrval G i v <-> nrval T i v))) ->
+      E. R (nrtrace n r F Z N R /\ A. i A. v
+        (i e. nsc (cv N) -> (nrval R i v <-> nrval T i v))) $
+    '(syl (!! iexe R (aneqd (!! nrtraceeqd n r eqsidd eqsidd eqidd id)
+      (!! aleqd i (!! aleqd v (imeq2d (bieqd (nrvaleqd id eqidd eqidd) biidd))))))
+      (iand trace (syl anr anr))))
+  '(mpd (!! nr_restrict i0 j0 b0 q i v d p t x0 y0 u w0 D G
+      (syl (!! nrtrace_fun n r k a b s z w) ht) hS)
+    (!! eexda G seed)));
+
+theorem nr_index_cases (N S k: nat) (hS: $ H -> cv S == nsc (cv N) $):
+  $ H -> k es. S -> (k es. N \/ k = N) $ =
+'(bi1d (bitrd (bitrd (a1i (bicom elcv)) (eleq2d hS)) (a1i nsc_cv_el)));
+
+theorem nrtrace_new_point {n r i v p j x y: nat} (H: wff n r i v)
+    (F: set n r) (N G S T a0 b0 k a b s: nat)
+    (hf: $ H -> nrfun S T $) (hS: $ H -> cv S == nsc (cv N) $)
+    (hp: $ H -> A. i A. v (i e. nsc (cv N) -> (nrval T i v <-> nrval G i v)) $)
+    (hOld: $ H -> nrval G N a0 $) (hNew: $ H -> nrval T S b0 $)
+    (hv: $ H -> cv b0 == S[N / n] S[a0 / r] F $)
+    (hk: $ H -> k = N $) (hs: $ H -> cv s == nsc (cv k) $)
+    (ha: $ H -> nrval T k a $) (hb: $ H -> nrval T s b $):
+  $ H -> cv b == S[k / n] S[a / r] F $ =
+(focus
+  (have 'oldT $ H -> nrval T N a0 $
+    '(mpbird (mpi (mpbir nsc_cv_el (orr eqid)) (!! nr_prefix_at i v hp)) hOld))
+  (have 'atN $ H -> nrval T N a $
+    '(mpbid (nrvaleqd eqidd hk eqidd) ha))
+  (have 'aEq $ H -> a = a0 $
+    '(mpd oldT (mpd atN (syl (!! nrfun_unique_at p j x y) hf))))
+  (have 'sEq $ H -> s = S $
+    '(syl cvinj (eqstr4d (eqstrd hs (nsceqd (cveqd hk))) hS)))
+  (have 'atS $ H -> nrval T S b $
+    '(mpbid (nrvaleqd eqidd sEq eqidd) hb))
+  (have 'bEq $ H -> b = b0 $
+    '(mpd hNew (mpd atS (syl (!! nrfun_unique_at p j x y) hf))))
+  '(eqstr4d (eqstrd (cveqd bEq) hv)
+    (sylc (!! nr_step_congruence n r) hk aEq)));
+
+theorem nrtrace_extension_point
+    {n r i v p j x y t0 x0 y0 u0 z0 w0 n0 m0 j0 k0: nat}
+    (H: wff n r i v) (F: set n r) (Z: set) (N G S T a0 b0 k a b s: nat)
+    (hn: $ H -> cv N ee. nomc $) (ht: $ H -> nrtrace n r F Z N G $)
+    (hf: $ H -> nrfun S T $) (hS: $ H -> cv S == nsc (cv N) $)
+    (hp: $ H -> A. i A. v (i e. nsc (cv N) -> (nrval T i v <-> nrval G i v)) $)
+    (hOld: $ H -> nrval G N a0 $) (hNew: $ H -> nrval T S b0 $)
+    (hv: $ H -> cv b0 == S[N / n] S[a0 / r] F $)
+    (hd: $ H -> k es. S $) (hs: $ H -> cv s == nsc (cv k) $)
+    (ha: $ H -> nrval T k a $) (hb: $ H -> nrval T s b $):
+  $ H -> cv b == S[k / n] S[a / r] F $ =
+(focus
+  (have 'old $ H /\ k es. N -> cv b == S[k / n] S[a / r] F $
+    '(!! nrtrace_agree_step n r i v t0 x0 y0 u0 z0 w0 (anwl ht) (anwl hp) anr
+      (syl nr_el_succ (syl (bi2i elcv) anr))
+      (!! nr_succ_domain_at n0 m0 j0 k0 (anwl hn) anr (anwl hs))
+      (anwl hs) (anwl ha) (anwl hb)))
+  (have 'new $ H /\ k = N -> cv b == S[k / n] S[a / r] F $
+    '(!! nrtrace_new_point n r i v p j x y (anwl hf) (anwl hS) (anwl hp)
+      (anwl hOld) (anwl hNew) (anwl hv) anr (anwl hs) (anwl ha) (anwl hb)))
+  '(mpd (mpd hd (nr_index_cases hS)) (eorda old new)));
+
+theorem nrtrace_from_extension
+    {n r i v k a b s z w p j x y t0 x0 y0 u0 z0 w0 n0 m0 j0 k0: nat}
+    (H: wff n r i v) (F: set n r) (Z: set) (N G S T a0 b0: nat)
+    (hn: $ H -> cv N ee. nomc $) (ht: $ H -> nrtrace n r F Z N G $)
+    (hf: $ H -> nrfun S T $) (hS: $ H -> cv S == nsc (cv N) $)
+    (hp: $ H -> A. i A. v (i e. nsc (cv N) -> (nrval T i v <-> nrval G i v)) $)
+    (hOld: $ H -> nrval G N a0 $) (hNew: $ H -> nrval T S b0 $)
+    (hv: $ H -> cv b0 == S[N / n] S[a0 / r] F $):
+  $ H -> nrtrace n r F Z S T $ =
+(focus
+  (have 'zero $ H -> E. z E. w (cv z == nzc /\ cv w == Z /\ nrval T z w) $
+    '(!! nrtrace_prefix_zero n r i v k a b s z w n0 m0 hn ht hp))
+  (have 'point $ H /\ k es. S /\ cv s == nsc (cv k) /\ nrval T k a /\ nrval T s b ->
+      cv b == S[k / n] S[a / r] F $
+    '(!! nrtrace_extension_point n r i v p j x y t0 x0 y0 u0 z0 w0 n0 m0 j0 k0
+      (anwl (anwl (anwl (anwl hn)))) (anwl (anwl (anwl (anwl ht))))
+      (anwl (anwl (anwl (anwl hf)))) (anwl (anwl (anwl (anwl hS))))
+      (anwl (anwl (anwl (anwl hp)))) (anwl (anwl (anwl (anwl hOld))))
+      (anwl (anwl (anwl (anwl hNew)))) (anwl (anwl (anwl (anwl hv))))
+      (anwl (anwl (anwl anr))) (anwl (anwl anr)) (anwl anr) anr))
+  (have 'step $ H -> A. k (k es. S -> A. a A. b A. s
+      (cv s == nsc (cv k) -> nrval T k a -> nrval T s b ->
+        cv b == S[k / n] S[a / r] F)) $
+    '(!! iald k (exp (!! iald a (!! iald b (!! iald s (exp (exp (exp point)))))))))
+  '(mpbird (a1i (!! nrtrace_open n r k a b s z w)) (iand (iand hf zero) step)));
+
+theorem nrtrace_extend_exists
+    {n r i v k a b s z w p j x y t0 x0 y0 u0 z0 w0 n0 m0 j0 k0 X Y P u q d c t W D U T R a0 b0 z1 z2: nat}
+    (H: wff n r) (F: set n r) (Z: set) (N G S: nat)
+    (hF: $ A. n A. r isset F $)
+    (hn: $ H -> cv N ee. nomc $) (ht: $ H -> nrtrace n r F Z N G $)
+    (hS: $ H -> cv S == nsc (cv N) $):
+  $ H -> E. R nrtrace n r F Z S R $ =
+(focus
+  (have 'trace $ H /\ nrval G N a0 /\ cv b0 == S[N / n] S[a0 / r] F /\
+      (nrfun S T /\ nrval T S b0 /\ A. i A. v
+        (i e. nsc (cv N) -> (nrval T i v <-> nrval G i v))) -> nrtrace n r F Z S T $
+    '(!! nrtrace_from_extension n r i v k a b s z w p j x y t0 x0 y0 u0 z0 w0 n0 m0 j0 k0
+      (anwl (anwl (anwl hn))) (anwl (anwl (anwl ht)))
+      (syl anl (syl anl anr)) (anwl (anwl (anwl hS))) (syl anr anr)
+      (anwl (anwl anr)) (syl anr (syl anl anr)) (anwl anr)))
+  (have 'seed $ H /\ nrval G N a0 /\ cv b0 == S[N / n] S[a0 / r] F /\
+      (nrfun S T /\ nrval T S b0 /\ A. i A. v
+        (i e. nsc (cv N) -> (nrval T i v <-> nrval G i v))) -> E. R nrtrace n r F Z S R $
+    '(syl (!! iexe R (!! nrtraceeqd n r eqsidd eqsidd eqidd id)) trace))
+  (have 'graph $ H /\ nrval G N a0 /\ cv b0 == S[N / n] S[a0 / r] F ->
+      E. R nrtrace n r F Z S R $
+    '(mpd (!! nr_extend p X Y P u U T j0 q i v d a c j t W D x z1 z2
+        (syl (!! nrtrace_fun n r k a b s z w) (anwl (anwl ht)))
+        (anwl (anwl hS)))
+      (!! eexda T seed)))
+  (have 'next $ H /\ nrval G N a0 -> E. R nrtrace n r F Z S R $
+    '(mpi (!! nr_step_value_exists n r b0 hF) (!! eexda b0 graph)))
+  '(mpd (syl (!! nrtrace_endpoint n r k a0 b s z w p j) ht)
+    (!! eexda a0 next)));
+
+theorem nrtrace_exists_step
+    {n r i v k a b s z w p j x y t0 x0 y0 u0 z0 w0 n0 m0 j0 k0 X Y P u q d c t W D U T R a0 b0 z1 z2 B: nat}
+    (H: wff n r) (F: set n r) (Z: set) (N S: nat)
+    (hF: $ A. n A. r isset F $) (hn: $ H -> cv N ee. nomc $)
+    (he: $ H -> E. B nrtrace n r F Z N B $) (hS: $ H -> cv S == nsc (cv N) $):
+  $ H -> E. R nrtrace n r F Z S R $ =
+'(mpd he (!! eexda B
+  (!! nrtrace_extend_exists n r i v k a b s z w p j x y t0 x0 y0 u0 z0 w0 n0 m0 j0 k0
+    X Y P u q d c t W D U T R a0 b0 z1 z2 hF (anwl hn) anr (anwl hS))));
+
+-- General finite-trace existence. The induction step constructs the new
+-- value from hF and the new graph from unordered pairing/union.
+theorem nrtrace_exists
+    {n r M i G B S i0 v k a b s z w p j x y t0 x0 y0 u0 z0 w0 n0 m0 j0 k0 X Y P u q d c t W D U T R a0 b0 z1 z2: nat}
+    (F: set n r) (Z: set) (hZ: $ isset Z $) (hF: $ A. n A. r isset F $):
+  $ A. M (cv M ee. nomc -> E. G nrtrace n r F Z M G) $ =
+(focus
+  (have 'base $ sbc i nzc (E. G nrtrace n r F Z i G) $
+    '(mpbir (!! sbcex i)
+      (ax_mp (!! eximi i (iand id
+        (!! nrtrace_zero_exists n r z w X Y p q t u T G k a b s z0 w0 hZ))) nzc_set)))
+  (have 'varEq $ [M / i] (E. G nrtrace n r F Z i G) <-> E. G nrtrace n r F Z M G $
+    '(!! sbe i (!! exeqd G (!! nrtraceeqd n r eqsidd eqsidd id eqidd))))
+  (have 'succEq $ sbc i (nsc (cv M)) (E. G nrtrace n r F Z i G) <->
+      E. S (cv S == nsc (cv M) /\ E. R nrtrace n r F Z S R) $
+    '(bitr (!! sbcex i)
+      (!! cbvex i S (bitrd
+        (a1i (aneq2i (!! cbvex G R (!! nrtraceeqd n r eqsidd eqsidd eqidd id))))
+        (aneqd (eqseqd cveq eqsidd)
+          (!! exeqd R (!! nrtraceeqd n r eqsidd eqsidd id eqidd)))))))
+  (have 'old $ (cv M ee. nomc /\ [M / i] (E. G nrtrace n r F Z i G)) /\
+      cv S == nsc (cv M) -> E. B nrtrace n r F Z M B $
+    '(syl (bi1i (!! cbvex G B (!! nrtraceeqd n r eqsidd eqsidd eqidd id)))
+      (mpbid (a1i varEq) (syl anr anl))))
+  (have 'next $ (cv M ee. nomc /\ [M / i] (E. G nrtrace n r F Z i G)) /\
+      cv S == nsc (cv M) -> E. R nrtrace n r F Z S R $
+    '(!! nrtrace_exists_step n r i0 v k a b s z w p j x y t0 x0 y0 u0 z0 w0 n0 m0 j0 k0
+      X Y P u q d c t W D U T R a0 b0 z1 z2 B hF (syl anl anl) old anr))
+  (have 'atSucc $ cv M ee. nomc /\ [M / i] (E. G nrtrace n r F Z i G) ->
+      sbc i (nsc (cv M)) (E. G nrtrace n r F Z i G) $
+    '(mpbird (a1i succEq)
+      (mpd (a1i nsc_cv_set) (!! eximd S (exp (iand anr next))))))
+  (have 'step $ A. M (cv M ee. nomc -> [M / i] (E. G nrtrace n r F Z i G) ->
+      sbc i (nsc (cv M)) (E. G nrtrace n r F Z i G)) $
+    '(!! ax_gen M (exp atSucc)))
+  '(mpbi (!! aleqi M (imeq2i varEq)) (!! nat_induction i M base step)));
+
+theorem nrtrace_exists_core {n r M G: nat} (F: set n r) (Z: set)
+    (hZ: $ isset Z $) (hF: $ A. n A. r isset F $):
+  $ A. M (cv M ee. nomc -> E. G nrtrace n r F Z M G) $ =
+'(!! nrtrace_exists n r M i G B S i0 v k a b s z w p j x y t0 x0 y0 u0 z0 w0 n0 m0 j0 k0
+  X Y P u q d c t W D U T R a0 b0 z1 z2 hZ hF);
+
+theorem nrtrace_cross_next {n r g h u w i v t0 x0 y0 u0 z0 w0: nat}
+    (H: wff n r g h u w i v) (F: set n r) (Z: set)
+    (N S T1 T2 G1 G2 c1 c2 a b: nat)
+    (hi: $ H -> A. g A. h A. u A. w
+      (nrtrace n r F Z N g -> nrtrace n r F Z N h ->
+        nrval g N u -> nrval h N w -> u = w) $)
+    (hS: $ H -> cv S == nsc (cv N) $)
+    (ht1: $ H -> nrtrace n r F Z S T1 $) (ht2: $ H -> nrtrace n r F Z S T2 $)
+    (ho1: $ H -> nrtrace n r F Z N G1 $) (ho2: $ H -> nrtrace n r F Z N G2 $)
+    (hp1: $ H -> A. i A. v (i e. nsc (cv N) -> (nrval G1 i v <-> nrval T1 i v)) $)
+    (hp2: $ H -> A. i A. v (i e. nsc (cv N) -> (nrval G2 i v <-> nrval T2 i v)) $)
+    (hc1: $ H -> nrval G1 N c1 $) (hc2: $ H -> nrval G2 N c2 $)
+    (ha: $ H -> nrval T1 S a $) (hb: $ H -> nrval T2 S b $):
+  $ H -> a = b $ =
+(focus
+  (have 'cEq $ H -> c1 = c2 $
+    '(!! nrtrace_IH_at n r g h u w hi ho1 ho2 hc1 hc2))
+  (have 'domain $ H -> N es. S $
+    '(syl (bi1i elcv) (mpbird (eleq2d hS) (a1i (mpbir nsc_cv_el (orr eqid))))))
+  (have 'cT1 $ H -> nrval T1 N c1 $
+    '(mpbid (mpi (mpbir nsc_cv_el (orr eqid)) (!! nr_prefix_at i v hp1)) hc1))
+  (have 'cT2 $ H -> nrval T2 N c2 $
+    '(mpbid (mpi (mpbir nsc_cv_el (orr eqid)) (!! nr_prefix_at i v hp2)) hc2))
+  (have 'value1 $ H -> cv a == S[N / n] S[c1 / r] F $
+    '(!! nrtrace_transition n r t0 x0 y0 u0 z0 w0 ht1 domain hS cT1 ha))
+  (have 'value2 $ H -> cv b == S[N / n] S[c2 / r] F $
+    '(!! nrtrace_transition n r t0 x0 y0 u0 z0 w0 ht2 domain hS cT2 hb))
+  '(syl cvinj (eqstr4d
+    (eqstrd value1 (sylc (!! nr_step_congruence n r) eqidd cEq)) value2)));
+
+theorem nrtrace_unique_succ
+    {n r g h u w i v k a b0 s z w1 n0 m0 j0 k0 t0 x0 y0 u0 z0 w0 i0 b1 q d p t u1 D0 D1 R1 R2 c1 c2 j1: nat}
+    (H: wff n r g h u w) (F: set n r) (Z: set) (N S T1 T2 A B: nat)
+    (hi: $ H -> A. g A. h A. u A. w
+      (nrtrace n r F Z N g -> nrtrace n r F Z N h ->
+        nrval g N u -> nrval h N w -> u = w) $)
+    (hn: $ H -> cv N ee. nomc $) (hS: $ H -> cv S == nsc (cv N) $)
+    (ht1: $ H -> nrtrace n r F Z S T1 $) (ht2: $ H -> nrtrace n r F Z S T2 $)
+    (ha: $ H -> nrval T1 S A $) (hb: $ H -> nrval T2 S B $):
+  $ H -> A = B $ =
+(focus
+  (have 'res1 $ H -> E. R1 (nrtrace n r F Z N R1 /\
+      A. i A. v (i e. nsc (cv N) -> (nrval R1 i v <-> nrval T1 i v))) $
+    '(!! nrtrace_restrict_exists n r i v k a b0 s z w1 n0 m0 j0 k0 t0 x0 y0 u0 z0 w0
+      i0 b1 q d p t u1 D0 D1 R1 hn ht1 hS))
+  (have 'res2 $ H -> E. R2 (nrtrace n r F Z N R2 /\
+      A. i A. v (i e. nsc (cv N) -> (nrval R2 i v <-> nrval T2 i v))) $
+    '(!! nrtrace_restrict_exists n r i v k a b0 s z w1 n0 m0 j0 k0 t0 x0 y0 u0 z0 w0
+      i0 b1 q d p t u1 D0 D1 R2 hn ht2 hS))
+  (have 'end1 $ H /\ (nrtrace n r F Z N R1 /\ A. i A. v
+      (i e. nsc (cv N) -> (nrval R1 i v <-> nrval T1 i v))) /\
+      (nrtrace n r F Z N R2 /\ A. i A. v
+        (i e. nsc (cv N) -> (nrval R2 i v <-> nrval T2 i v))) -> E. c1 nrval R1 N c1 $
+    '(syl (!! nrtrace_endpoint n r k c1 b0 s z w1 p j1) (syl anl (syl anr anl))))
+  (have 'end2 $ H /\ (nrtrace n r F Z N R1 /\ A. i A. v
+      (i e. nsc (cv N) -> (nrval R1 i v <-> nrval T1 i v))) /\
+      (nrtrace n r F Z N R2 /\ A. i A. v
+        (i e. nsc (cv N) -> (nrval R2 i v <-> nrval T2 i v))) -> E. c2 nrval R2 N c2 $
+    '(syl (!! nrtrace_endpoint n r k c2 b0 s z w1 p j1) (syl anl anr)))
+  (have 'point $ H /\ (nrtrace n r F Z N R1 /\ A. i A. v
+      (i e. nsc (cv N) -> (nrval R1 i v <-> nrval T1 i v))) /\
+      (nrtrace n r F Z N R2 /\ A. i A. v
+        (i e. nsc (cv N) -> (nrval R2 i v <-> nrval T2 i v))) /\
+      nrval R1 N c1 /\ nrval R2 N c2 -> A = B $
+    '(!! nrtrace_cross_next n r g h u w i v t0 x0 y0 u0 z0 w0
+      (anwl (anwl (anwl (anwl hi)))) (anwl (anwl (anwl (anwl hS))))
+      (anwl (anwl (anwl (anwl ht1)))) (anwl (anwl (anwl (anwl ht2))))
+      (anwl (anwl (syl anl (syl anr anl)))) (anwl (anwl (syl anl anr)))
+      (anwl (anwl (syl anr (syl anr anl)))) (anwl (anwl (syl anr anr)))
+      (anwl anr) anr (anwl (anwl (anwl (anwl ha)))) (anwl (anwl (anwl (anwl hb))))))
+  '(mpd res1 (!! eexda R1
+    (mpd (anwl res2) (!! eexda R2
+      (mpd end1 (!! eexda c1 (mpd (anwl end2) (!! eexda c2 point)))))))));
+
+-- Endpoint agreement of arbitrary traces, independently of their existence.
+-- Restrictions provide the smaller traces used by the induction hypothesis.
+theorem nrtrace_unique
+    {n r M i S g h u w i0 v k a b0 s z w1 n0 m0 j0 k0 t0 x0 y0 u0 z0 w0 i1 b1 q d p t u1 D0 D1 R1 R2 c1 c2 j1 g0 h0 u2 w2: nat}
+    (F: set n r) (Z: set):
+  $ A. M (cv M ee. nomc -> A. g A. h A. u A. w
+      (nrtrace n r F Z M g -> nrtrace n r F Z M h ->
+        nrval g M u -> nrval h M w -> u = w)) $ =
+(focus
+  (have 'basePoint $ cv i == nzc /\ nrtrace n r F Z i g /\ nrtrace n r F Z i h /\
+      nrval g i u /\ nrval h i w -> u = w $
+    '(syl cvinj (eqstr4d
+      (!! nrtrace_zero_value n r k a b0 s z w1 p j0 x0 y0
+        (anwl (anwl (anwl anr))) (anwl (anwl (anwl anl))) (anwl anr))
+      (!! nrtrace_zero_value n r k a b0 s z w1 p j0 x0 y0
+        (anwl (anwl anr)) (anwl (anwl (anwl anl))) anr))))
+  (have 'baseAt $ cv i == nzc -> A. g A. h A. u A. w
+      (nrtrace n r F Z i g -> nrtrace n r F Z i h ->
+        nrval g i u -> nrval h i w -> u = w) $
+    '(!! iald g (!! iald h (!! iald u (!! iald w
+      (exp (exp (exp (exp basePoint)))))))))
+  (have 'base $ sbc i nzc (A. g A. h A. u A. w
+      (nrtrace n r F Z i g -> nrtrace n r F Z i h ->
+        nrval g i u -> nrval h i w -> u = w)) $
+    '(mpbir (!! sbcex i) (ax_mp (!! eximi i (iand id baseAt)) nzc_set)))
+  (have 'varEq $ [M / i] (A. g A. h A. u A. w
+      (nrtrace n r F Z i g -> nrtrace n r F Z i h ->
+        nrval g i u -> nrval h i w -> u = w)) <->
+      A. g A. h A. u A. w (nrtrace n r F Z M g -> nrtrace n r F Z M h ->
+        nrval g M u -> nrval h M w -> u = w) $
+    '(!! sbe i (!! aleqd g (!! aleqd h (!! aleqd u (!! aleqd w
+      (imeqd (!! nrtraceeqd n r eqsidd eqsidd id eqidd)
+        (imeqd (!! nrtraceeqd n r eqsidd eqsidd id eqidd)
+          (imeqd (nrvaleqd eqidd id eqidd) (imeqd (nrvaleqd eqidd id eqidd) biidd))))))))))
+  (have 'succEq $ sbc i (nsc (cv M)) (A. g A. h A. u A. w
+      (nrtrace n r F Z i g -> nrtrace n r F Z i h ->
+        nrval g i u -> nrval h i w -> u = w)) <->
+      E. S (cv S == nsc (cv M) /\ A. g A. h A. u A. w
+        (nrtrace n r F Z S g -> nrtrace n r F Z S h ->
+          nrval g S u -> nrval h S w -> u = w)) $
+    '(bitr (!! sbcex i) (!! cbvex i S (aneqd (eqseqd cveq eqsidd)
+      (!! aleqd g (!! aleqd h (!! aleqd u (!! aleqd w
+        (imeqd (!! nrtraceeqd n r eqsidd eqsidd id eqidd)
+          (imeqd (!! nrtraceeqd n r eqsidd eqsidd id eqidd)
+            (imeqd (nrvaleqd eqidd id eqidd) (imeqd (nrvaleqd eqidd id eqidd) biidd))))))))))))
+  (have 'ih $ (cv M ee. nomc /\ [M / i] (A. g A. h A. u A. w
+      (nrtrace n r F Z i g -> nrtrace n r F Z i h -> nrval g i u -> nrval h i w -> u = w))) /\
+      cv S == nsc (cv M) -> A. g A. h A. u A. w
+        (nrtrace n r F Z M g -> nrtrace n r F Z M h -> nrval g M u -> nrval h M w -> u = w) $
+    '(mpbid (a1i varEq) (syl anr anl)))
+  (have 'freshPoint $ ((cv M ee. nomc /\ [M / i] (A. g A. h A. u A. w
+      (nrtrace n r F Z i g -> nrtrace n r F Z i h -> nrval g i u -> nrval h i w -> u = w))) /\
+      cv S == nsc (cv M)) /\ nrtrace n r F Z M g0 /\ nrtrace n r F Z M h0 /\
+      nrval g0 M u2 /\ nrval h0 M w2 -> u2 = w2 $
+    '(!! nrtrace_IH_at n r g h u w (anwl (anwl (anwl (anwl ih))))
+      (anwl (anwl (anwl anr))) (anwl (anwl anr)) (anwl anr) anr))
+  (have 'ihFresh $ (cv M ee. nomc /\ [M / i] (A. g A. h A. u A. w
+      (nrtrace n r F Z i g -> nrtrace n r F Z i h -> nrval g i u -> nrval h i w -> u = w))) /\
+      cv S == nsc (cv M) -> A. g0 A. h0 A. u2 A. w2
+        (nrtrace n r F Z M g0 -> nrtrace n r F Z M h0 ->
+          nrval g0 M u2 -> nrval h0 M w2 -> u2 = w2) $
+    '(!! iald g0 (!! iald h0 (!! iald u2 (!! iald w2
+      (exp (exp (exp (exp freshPoint)))))))))
+  (have 'point $ ((cv M ee. nomc /\ [M / i] (A. g A. h A. u A. w
+      (nrtrace n r F Z i g -> nrtrace n r F Z i h -> nrval g i u -> nrval h i w -> u = w))) /\
+      cv S == nsc (cv M)) /\ nrtrace n r F Z S g /\ nrtrace n r F Z S h /\
+      nrval g S u /\ nrval h S w -> u = w $
+    '(!! nrtrace_unique_succ n r g0 h0 u2 w2 i0 v k a b0 s z w1 n0 m0 j0 k0 t0 x0 y0 u0 z0 w0
+      i1 b1 q d p t u1 D0 D1 R1 R2 c1 c2 j1
+      (anwl (anwl (anwl (anwl ihFresh))))
+      (anwl (anwl (anwl (anwl (syl anl anl)))))
+      (anwl (anwl (anwl (anwl anr))))
+      (anwl (anwl (anwl anr))) (anwl (anwl anr)) (anwl anr) anr))
+  (have 'atS $ (cv M ee. nomc /\ [M / i] (A. g A. h A. u A. w
+      (nrtrace n r F Z i g -> nrtrace n r F Z i h -> nrval g i u -> nrval h i w -> u = w))) /\
+      cv S == nsc (cv M) -> A. g A. h A. u A. w
+        (nrtrace n r F Z S g -> nrtrace n r F Z S h -> nrval g S u -> nrval h S w -> u = w) $
+    '(!! ialdh g (nfan (nfan nfv (nfsb nfal1)) nfv)
+      (!! ialdh h (nfan (nfan nfv (nfsb (nfal nfal1))) nfv)
+        (!! ialdh u (nfan (nfan nfv (nfsb (nfal (nfal nfal1)))) nfv)
+          (!! ialdh w (nfan (nfan nfv (nfsb (nfal (nfal (nfal nfal1))))) nfv)
+            (exp (exp (exp (exp point)))))))))
+  (have 'atSucc $ cv M ee. nomc /\ [M / i] (A. g A. h A. u A. w
+      (nrtrace n r F Z i g -> nrtrace n r F Z i h -> nrval g i u -> nrval h i w -> u = w)) ->
+      sbc i (nsc (cv M)) (A. g A. h A. u A. w
+        (nrtrace n r F Z i g -> nrtrace n r F Z i h -> nrval g i u -> nrval h i w -> u = w)) $
+    '(mpbird (a1i succEq) (mpd (a1i nsc_cv_set) (!! eximd S (exp (iand anr atS))))))
+  (have 'step $ A. M (cv M ee. nomc -> [M / i] (A. g A. h A. u A. w
+      (nrtrace n r F Z i g -> nrtrace n r F Z i h -> nrval g i u -> nrval h i w -> u = w)) ->
+      sbc i (nsc (cv M)) (A. g A. h A. u A. w
+        (nrtrace n r F Z i g -> nrtrace n r F Z i h -> nrval g i u -> nrval h i w -> u = w))) $
+    '(!! ax_gen M (exp atSucc)))
+  '(mpbi (!! aleqi M (imeq2i varEq)) (!! nat_induction i M base step)));
+
+theorem nrtrace_unique_core {n r M g h u w: nat} (F: set n r) (Z: set):
+  $ A. M (cv M ee. nomc -> A. g A. h A. u A. w
+      (nrtrace n r F Z M g -> nrtrace n r F Z M h ->
+        nrval g M u -> nrval h M w -> u = w)) $ =
+'(!! nrtrace_unique n r M i S g h u w i0 v k a b0 s z w1 n0 m0 j0 k0 t0 x0 y0 u0 z0 w0
+  i1 b1 q d p t u1 D0 D1 R1 R2 c1 c2 j1 g0 h0 u2 w2);
+
+theorem nrtrace_unique_at {n r M g h u w: nat} (H: wff n r g h u w)
+    (F: set n r) (Z: set) (N G1 G2 a b: nat)
+    (hn: $ H -> cv N ee. nomc $)
+    (ht1: $ H -> nrtrace n r F Z N G1 $) (ht2: $ H -> nrtrace n r F Z N G2 $)
+    (ha: $ H -> nrval G1 N a $) (hb: $ H -> nrval G2 N b $):
+  $ H -> a = b $ =
+(focus
+  (have 'all $ H -> A. g A. h A. u A. w
+      (nrtrace n r F Z N g -> nrtrace n r F Z N h ->
+        nrval g N u -> nrval h N w -> u = w) $
+    '(mpd hn (a1i (ax_mp (!! eale M (imeqd (wceleq1d cveq)
+      (!! aleqd g (!! aleqd h (!! aleqd u (!! aleqd w
+        (imeqd (!! nrtraceeqd n r eqsidd eqsidd id eqidd)
+          (imeqd (!! nrtraceeqd n r eqsidd eqsidd id eqidd)
+            (imeqd (nrvaleqd eqidd id eqidd) (imeqd (nrvaleqd eqidd id eqidd) biidd))))))))))
+      (!! nrtrace_unique_core n r M g h u w)))))
+  '(!! nrtrace_IH_at n r g h u w all ht1 ht2 ha hb));
+
+theorem nrc_trace_value {n r m g h u w1 k b0 c s z w0 p j v I J: nat}
+    (H: wff n r) (F: set n r) (Z: set) (N G a: nat)
+    (hn: $ H -> cv N ee. nomc $) (ht: $ H -> nrtrace n r F Z N G $)
+    (ha: $ H -> nrval G N a $):
+  $ H -> nrc n r F Z (cv N) == cv a $ =
+(focus
+  (have 'exists $ H -> E. v E. I (cv I == cv N /\
+      E. J (nrtrace n r F Z I J /\ nrval J I v)) $
+    '(!! nrtrace_endpoint_witness n r k b0 c s z w0 p j v I J eqsidd ht))
+  (have 'iN $ (H /\ cv I == cv N) /\ (nrtrace n r F Z I J /\ nrval J I v) -> I = N $
+    '(syl cvinj (anwl anr)))
+  (have 'trace $ (H /\ cv I == cv N) /\ (nrtrace n r F Z I J /\ nrval J I v) -> nrtrace n r F Z N J $
+    '(mpbid (syl (!! nrtrace_index_eq n r) iN) (syl anl anr)))
+  (have 'value $ (H /\ cv I == cv N) /\ (nrtrace n r F Z I J /\ nrval J I v) -> nrval J N v $
+    '(mpbid (nrvaleqd eqidd iN eqidd) (syl anr anr)))
+  (have 'point $ (H /\ cv I == cv N) /\ (nrtrace n r F Z I J /\ nrval J I v) -> cv v == cv a $
+    '(cveqd (!! nrtrace_unique_at n r m g h u w1 (anwl (anwl hn))
+      trace (anwl (anwl ht)) value (anwl (anwl ha)))))
+  (have 'unique $ H -> A. v ((E. I (cv I == cv N /\
+      E. J (nrtrace n r F Z I J /\ nrval J I v))) -> cv v == cv a) $
+    '(!! iald v (!! eexd I (impd (exp (!! eexda J point))))))
+  '(eqstrd (syl (!! nrc_on n r v I J) hn)
+    (!! nr_gch_constantd v w0 exists unique)));
+
+theorem nrtrace_exists_at {n r M G: nat} (H: wff n r) (F: set n r) (Z: set) (N: nat)
+    (hZ: $ isset Z $) (hF: $ A. n A. r isset F $) (hn: $ H -> cv N ee. nomc $):
+  $ H -> E. G nrtrace n r F Z N G $ =
+'(mpd hn (a1i (ax_mp (!! eale M (imeqd (wceleq1d cveq)
+    (!! exeqd G (!! nrtraceeqd n r eqsidd eqsidd id eqidd))))
+  (!! nrtrace_exists_core n r M G hZ hF))));
+
+theorem nrc_successor_from_trace {n r i v M g h u w1 k b0 c s z w0 p j q0 I J: nat}
+    (H: wff n r i v) (F: set n r) (Z: set) (N S T G A c1 c2: nat)
+    (hn: $ H -> cv N ee. nomc $) (hS: $ H -> cv S == nsc (cv N) $)
+    (ht: $ H -> nrtrace n r F Z S T $) (ho: $ H -> nrtrace n r F Z N G $)
+    (hp: $ H -> A. i A. v (i e. nsc (cv N) -> (nrval G i v <-> nrval T i v)) $)
+    (hc1: $ H -> nrval G N c1 $) (hc2: $ H -> nrval T S c2 $)
+    (ha: $ H -> cv A == nrc n r F Z (cv N) $):
+  $ H -> nrc n r F Z (nsc (cv N)) == S[N / n] S[A / r] F $ =
+(focus
+  (have 'natS $ H -> cv S ee. nomc $
+    '(mpbird (wceleq1d hS) (mpd hn (a1i nomc_succ))))
+  (have 'old $ H -> nrc n r F Z (cv N) == cv c1 $
+    '(!! nrc_trace_value n r M g h u w1 k b0 c s z w0 p j q0 I J hn ho hc1))
+  (have 'new $ H -> nrc n r F Z (cv S) == cv c2 $
+    '(!! nrc_trace_value n r M g h u w1 k b0 c s z w0 p j q0 I J natS ht hc2))
+  (have 'aEq $ H -> A = c1 $
+    '(syl cvinj (eqstrd ha old)))
+  (have 'atT $ H -> nrval T N c1 $
+    '(mpbid (mpi (mpbir nsc_cv_el (orr eqid)) (!! nr_prefix_at i v hp)) hc1))
+  (have 'domain $ H -> N es. S $
+    '(syl (bi1i elcv) (mpbird (eleq2d hS) (a1i (mpbir nsc_cv_el (orr eqid))))))
+  (have 'step $ H -> cv c2 == S[N / n] S[c1 / r] F $
+    '(!! nrtrace_transition n r k b0 c s z w0 ht domain hS atT hc2))
+  (have 'index $ H -> nrc n r F Z (cv S) == nrc n r F Z (nsc (cv N)) $
+    '(syl (!! nrc_index_eq n r) hS))
+  '(eqstr4d (eqstrd (eqstr3d index new) step)
+    (sylc (!! nr_step_congruence n r) eqidd aEq)));
+
+-- Full successor computation on natural indices. Trace existence is supplied
+-- by hZ and hF through the proved omega induction, never assumed as an axiom.
+theorem nrc_successor
+    {n r i v M g h u w1 k b0 c s z w0 p j q0 I J i0 j0 b1 a d t x0 y0 u0 z0 n0 m0 k0 t0 D U G T S c1 c2 R: nat}
+    (F: set n r) (Z: set) (N A: nat)
+    (hZ: $ isset Z $) (hF: $ A. n A. r isset F $):
+  $ cv N ee. nomc -> cv A == nrc n r F Z (cv N) ->
+      nrc n r F Z (nsc (cv N)) == S[N / n] S[A / r] F $ =
+(focus
+  (have 'natS $ (cv N ee. nomc /\ cv A == nrc n r F Z (cv N)) /\
+      cv S == nsc (cv N) -> cv S ee. nomc $
+    '(mpbird (wceleq1d anr) (mpd (syl anl anl) (a1i nomc_succ))))
+  (have 'traces $ (cv N ee. nomc /\ cv A == nrc n r F Z (cv N)) /\
+      cv S == nsc (cv N) -> E. T nrtrace n r F Z S T $
+    '(!! nrtrace_exists_at n r M T hZ hF natS))
+  (have 'restrictions $ ((cv N ee. nomc /\ cv A == nrc n r F Z (cv N)) /\
+      cv S == nsc (cv N)) /\ nrtrace n r F Z S T ->
+      E. G (nrtrace n r F Z N G /\ A. i A. v
+        (i e. nsc (cv N) -> (nrval G i v <-> nrval T i v))) $
+    '(!! nrtrace_restrict_exists n r i v k a b0 s z w0 n0 m0 j0 k0 t0 x0 y0 u0 z0 w1
+      i0 b1 p d q0 t u D U G (anwl (syl anl anl)) anr (anwl anr)))
+  (have 'end1 $ ((cv N ee. nomc /\ cv A == nrc n r F Z (cv N)) /\
+      cv S == nsc (cv N)) /\ nrtrace n r F Z S T /\
+      (nrtrace n r F Z N G /\ A. i A. v
+        (i e. nsc (cv N) -> (nrval G i v <-> nrval T i v))) -> E. c1 nrval G N c1 $
+    '(syl (!! nrtrace_endpoint n r k c1 b0 s z w0 p j) (syl anl anr)))
+  (have 'end2 $ ((cv N ee. nomc /\ cv A == nrc n r F Z (cv N)) /\
+      cv S == nsc (cv N)) /\ nrtrace n r F Z S T /\
+      (nrtrace n r F Z N G /\ A. i A. v
+        (i e. nsc (cv N) -> (nrval G i v <-> nrval T i v))) -> E. c2 nrval T S c2 $
+    '(syl (!! nrtrace_endpoint n r k c2 b0 s z w0 p j) (anwl anr)))
+  (have 'point $ ((cv N ee. nomc /\ cv A == nrc n r F Z (cv N)) /\
+      cv S == nsc (cv N)) /\ nrtrace n r F Z S T /\
+      (nrtrace n r F Z N G /\ A. i A. v
+        (i e. nsc (cv N) -> (nrval G i v <-> nrval T i v))) /\
+      nrval G N c1 /\ nrval T S c2 ->
+      nrc n r F Z (nsc (cv N)) == S[N / n] S[A / r] F $
+    '(!! nrc_successor_from_trace n r i v M g h u w1 k b0 c s z w0 p j q0 I J
+      (anwl (anwl (anwl (anwl (syl anl anl))))) (anwl (anwl (anwl (anwl anr))))
+      (anwl (anwl (anwl anr))) (anwl (anwl (syl anl anr)))
+      (anwl (anwl (syl anr anr))) (anwl anr) anr
+      (anwl (anwl (anwl (anwl (syl anr anl)))))))
+  (have 'values $ ((cv N ee. nomc /\ cv A == nrc n r F Z (cv N)) /\
+      cv S == nsc (cv N)) /\ nrtrace n r F Z S T /\
+      (nrtrace n r F Z N G /\ A. i A. v
+        (i e. nsc (cv N) -> (nrval G i v <-> nrval T i v))) ->
+      nrc n r F Z (nsc (cv N)) == S[N / n] S[A / r] F $
+    '(mpd end1 (!! eexda c1 (mpd (anwl end2) (!! eexda c2 point)))))
+  (have 'restricted $ ((cv N ee. nomc /\ cv A == nrc n r F Z (cv N)) /\
+      cv S == nsc (cv N)) /\ nrtrace n r F Z S T ->
+      nrc n r F Z (nsc (cv N)) == S[N / n] S[A / r] F $
+    '(mpd restrictions (!! eexda G values)))
+  (have 'atS $ (cv N ee. nomc /\ cv A == nrc n r F Z (cv N)) /\
+      cv S == nsc (cv N) ->
+      nrc n r F Z (nsc (cv N)) == S[N / n] S[A / r] F $
+    '(mpd traces (!! eexda T restricted)))
+  '(exp (mpi nsc_cv_set (!! eexda S atS))));
+
+theorem nrc_successor_core {n r: nat} (F: set n r) (Z: set) (N A: nat)
+    (hZ: $ isset Z $) (hF: $ A. n A. r isset F $):
+  $ cv N ee. nomc -> cv A == nrc n r F Z (cv N) ->
+      nrc n r F Z (nsc (cv N)) == S[N / n] S[A / r] F $ =
+'(!! nrc_successor n r i v M g h u w1 k b0 c s z w0 p j q0 I J
+  i0 j0 b1 a d t x0 y0 u0 z0 n0 m0 k0 t0 D U G T S c1 c2 R hZ hF);
+
+theorem nrc_successor_value {n r A: nat} (F: set n r) (Z: set) (N: nat)
+    (hZ: $ isset Z $) (hF: $ A. n A. r isset F $):
+  $ cv N ee. nomc -> E. A (cv A == nrc n r F Z (cv N) /\
+      nrc n r F Z (nsc (cv N)) == S[N / n] S[A / r] F) $ =
+'(mpd (a1i (!! nrc_set n r))
+  (!! eximd A (exp (iand anr (imp (!! nrc_successor_core n r hZ hF))))));
+
+-- F has no n/r dependencies. The source step is total because F is a set;
+-- the theorem still requires an actual natural, nonzero iteration index.
+theorem nrc_constant_successor {n r A: nat} (F Z: set) (N: nat)
+    (hZ: $ isset Z $) (hF: $ isset F $):
+  $ cv N ee. nomc -> nrc n r F Z (nsc (cv N)) == F $ =
+(focus
+  (have 'substitute $ S[N / n] S[A / r] F == F $
+    '(!! sbsie n (a1i (!! sbsie r eqsidd))))
+  '(mpd (!! nrc_successor_value n r A hZ (!! ax_gen n (!! ax_gen r hF)))
+    (!! eexda A (eqstrd (syl anr anr) (a1i substitute)))));
+
+theorem nrc_constant_nonzero_all {n r i M A: nat} (F Z: set)
+    (hZ: $ isset Z $) (hF: $ isset F $):
+  $ A. M (cv M ee. nomc -> ~cv M == nzc -> nrc n r F Z (cv M) == F) $ =
+(focus
+  (have 'zeroEq $ sbc i nzc (~cv i == nzc -> nrc n r F Z (cv i) == F) <->
+      (~nzc == nzc -> nrc n r F Z nzc == F) $
+    '(!! sbceval i nzc_set
+      (imeqd (noteqd (eqseqd id eqsidd)) (eqseqd (syl (!! nrc_index_eq n r) id) eqsidd))))
+  (have 'base $ sbc i nzc (~cv i == nzc -> nrc n r F Z (cv i) == F) $
+    '(mpbir zeroEq (syl efal (sylc absurd id (a1i eqsid)))))
+  (have 'varEq $ [M / i] (~cv i == nzc -> nrc n r F Z (cv i) == F) <->
+      (~cv M == nzc -> nrc n r F Z (cv M) == F) $
+    '(!! sbe i
+      (imeqd (noteqd (eqseqd cveq eqsidd)) (eqseqd (syl (!! nrc_index_eq n r) cveq) eqsidd))))
+  (have 'succEq $ sbc i (nsc (cv M)) (~cv i == nzc -> nrc n r F Z (cv i) == F) <->
+      (~nsc (cv M) == nzc -> nrc n r F Z (nsc (cv M)) == F) $
+    '(!! sbceval i nsc_cv_set
+      (imeqd (noteqd (eqseqd id eqsidd)) (eqseqd (syl (!! nrc_index_eq n r) id) eqsidd))))
+  (have 'successor $ cv M ee. nomc ->
+      sbc i (nsc (cv M)) (~cv i == nzc -> nrc n r F Z (cv i) == F) $
+    '(mpbird (a1i succEq) (a1d (!! nrc_constant_successor n r A hZ hF))))
+  (have 'step $ A. M (cv M ee. nomc -> [M / i] (~cv i == nzc -> nrc n r F Z (cv i) == F) ->
+      sbc i (nsc (cv M)) (~cv i == nzc -> nrc n r F Z (cv i) == F)) $
+    '(!! ax_gen M (exp (anwl successor))))
+  '(mpbi (!! aleqi M (imeq2i varEq)) (!! nat_induction i M base step)));
+
+theorem nrc_constant_nonzero {n r i M A N: nat} (H: wff n r) (F Z C: set)
+    (hZ: $ isset Z $) (hF: $ isset F $) (hC: $ isset C $)
+    (hn: $ H -> C ee. nomc $) (hne: $ H -> ~C == nzc $):
+  $ H -> nrc n r F Z C == F $ =
+(focus
+  (have 'atN $ H -> cv N ee. nomc -> ~cv N == nzc -> nrc n r F Z (cv N) == F $
+    '(a1i (ax_mp (!! eale M (imeqd (wceleq1d cveq)
+      (imeqd (noteqd (eqseqd cveq eqsidd)) (eqseqd (syl (!! nrc_index_eq n r) cveq) eqsidd))))
+      (!! nrc_constant_nonzero_all n r i M A hZ hF))))
+  (have 'naturalN $ H /\ cv N == C -> cv N ee. nomc $
+    '(mpbird (wceleq1d anr) (anwl hn)))
+  (have 'nonzeroN $ H /\ cv N == C -> ~cv N == nzc $
+    '(mpbird (noteqd (eqseqd anr eqsidd)) (anwl hne)))
+  (have 'point $ H /\ cv N == C -> nrc n r F Z C == F $
+    '(eqstr3d (syl (!! nrc_index_eq n r) anr)
+      (mpd nonzeroN (mpd naturalN (anwl atN)))))
+  '(mpi hC (!! eexda N point)));
+
+theorem nrc_constant_nonzero_core {n r: nat} (H: wff n r) (F Z C: set)
+    (hZ: $ isset Z $) (hF: $ isset F $) (hC: $ isset C $)
+    (hn: $ H -> C ee. nomc $) (hne: $ H -> ~C == nzc $):
+  $ H -> nrc n r F Z C == F $ =
+'(!! nrc_constant_nonzero n r i M A N hZ hF hC hn hne);
+
+-- Evaluate the actual guarded natural-preservation schema at two set
+-- variables. Non-freeness of class substitution is proved, not presumed.
+theorem nr_step_natural_rule {n r z: nat} (F: set n r) (N A: nat):
+  $ (A. n A. r (cv n ee. nomc -> cv r ee. nomc -> F ee. nomc)) ->
+      cv N ee. nomc -> cv A ee. nomc -> S[N / n] S[A / r] F ee. nomc $ =
+(focus
+  (have 'previous $ (A. n A. r (cv n ee. nomc -> cv r ee. nomc -> F ee. nomc)) ->
+      A. n (cv n ee. nomc -> cv A ee. nomc -> S[A / r] F ee. nomc) $
+    '(syl (!! ealeh r
+        (nfal (nfim nfv (nfim nfv (!! nf_wcel r z nfsbs1 nfsv))))
+        (!! aleqd n (imeqd biidd (imeqd (wceleq1d cveq) (wceleq1d sbsq)))))
+      (!! alcom n r)))
+  '(syl (!! ealeh n (nfim nfv (nfim nfv (!! nf_wcel n z nfsbs1 nfsv)))
+      (imeqd (wceleq1d cveq) (imeqd biidd (wceleq1d sbsq)))) previous));
+
+theorem nrc_natural_all {n r i M A z: nat} (H: wff n r) (F: set n r) (Z: set)
+    (hZ: $ isset Z $) (hF: $ A. n A. r isset F $)
+    (hBase: $ H -> Z ee. nomc $)
+    (hStep: $ H -> A. n A. r (cv n ee. nomc -> cv r ee. nomc -> F ee. nomc) $):
+  $ H -> A. M (cv M ee. nomc -> nrc n r F Z (cv M) ee. nomc) $ =
+(focus
+  (have 'zeroEq $ sbc i nzc (H -> nrc n r F Z (cv i) ee. nomc) <->
+      (H -> nrc n r F Z nzc ee. nomc) $
+    '(!! sbceval i nzc_set
+      (imeq2d (wceleq1d (syl (!! nrc_index_eq n r) id)))))
+  (have 'base $ sbc i nzc (H -> nrc n r F Z (cv i) ee. nomc) $
+    '(mpbir zeroEq (mpbird (a1i (ax_mp wceleq1 (!! nrc_zero n r hZ))) hBase)))
+  (have 'varEq $ [M / i] (H -> nrc n r F Z (cv i) ee. nomc) <->
+      (H -> nrc n r F Z (cv M) ee. nomc) $
+    '(!! sbe i (imeq2d (wceleq1d (syl (!! nrc_index_eq n r) cveq)))))
+  (have 'succEq $ sbc i (nsc (cv M)) (H -> nrc n r F Z (cv i) ee. nomc) <->
+      (H -> nrc n r F Z (nsc (cv M)) ee. nomc) $
+    '(!! sbceval i nsc_cv_set
+      (imeq2d (wceleq1d (syl (!! nrc_index_eq n r) id)))))
+  (have 'old $ (cv M ee. nomc /\ [M / i] (H -> nrc n r F Z (cv i) ee. nomc)) /\ H ->
+      nrc n r F Z (cv M) ee. nomc $
+    '(mpd anr (mpbid (a1i varEq) (syl anr anl))))
+  (have 'naturalA $ ((cv M ee. nomc /\ [M / i] (H -> nrc n r F Z (cv i) ee. nomc)) /\ H) /\
+      cv A == nrc n r F Z (cv M) -> cv A ee. nomc $
+    '(mpbird (wceleq1d anr) (anwl old)))
+  (have 'value $ ((cv M ee. nomc /\ [M / i] (H -> nrc n r F Z (cv i) ee. nomc)) /\ H) /\
+      cv A == nrc n r F Z (cv M) ->
+      nrc n r F Z (nsc (cv M)) == S[M / n] S[A / r] F $
+    '(mpd anr (mpd (anwl (syl anl anl))
+      (a1i (!! nrc_successor_core n r hZ hF)))))
+  (have 'stepNatural $ ((cv M ee. nomc /\ [M / i] (H -> nrc n r F Z (cv i) ee. nomc)) /\ H) /\
+      cv A == nrc n r F Z (cv M) -> S[M / n] S[A / r] F ee. nomc $
+    '(mpd naturalA (mpd (anwl (syl anl anl))
+      (syl (!! nr_step_natural_rule n r z) (syl hStep (anwl anr))))))
+  (have 'point $ ((cv M ee. nomc /\ [M / i] (H -> nrc n r F Z (cv i) ee. nomc)) /\ H) /\
+      cv A == nrc n r F Z (cv M) -> nrc n r F Z (nsc (cv M)) ee. nomc $
+    '(mpbird (wceleq1d value) stepNatural))
+  (have 'atSucc $ cv M ee. nomc /\ [M / i] (H -> nrc n r F Z (cv i) ee. nomc) ->
+      sbc i (nsc (cv M)) (H -> nrc n r F Z (cv i) ee. nomc) $
+    '(mpbird (a1i succEq)
+      (exp (mpi (!! nrc_set n r) (!! eexda A point)))))
+  (have 'step $ A. M (cv M ee. nomc -> [M / i] (H -> nrc n r F Z (cv i) ee. nomc) ->
+      sbc i (nsc (cv M)) (H -> nrc n r F Z (cv i) ee. nomc)) $
+    '(!! ax_gen M (exp atSucc)))
+  '(mpbi (!! ralim1 M)
+    (mpbi (!! aleqi M (imeq2i varEq)) (!! nat_induction i M base step))));
+
+theorem nrc_natural {n r i M A z N: nat} (H: wff n r) (F: set n r) (Z C: set)
+    (hZ: $ isset Z $) (hF: $ A. n A. r isset F $)
+    (hBase: $ H -> Z ee. nomc $)
+    (hStep: $ H -> A. n A. r (cv n ee. nomc -> cv r ee. nomc -> F ee. nomc) $)
+    (hC: $ isset C $) (hn: $ H -> C ee. nomc $):
+  $ H -> nrc n r F Z C ee. nomc $ =
+(focus
+  (have 'all $ H -> A. M (cv M ee. nomc -> nrc n r F Z (cv M) ee. nomc) $
+    '(!! nrc_natural_all n r i M A z hZ hF hBase hStep))
+  (have 'atN $ H -> cv N ee. nomc -> nrc n r F Z (cv N) ee. nomc $
+    '(syl (!! eale M (imeqd (wceleq1d cveq)
+      (wceleq1d (syl (!! nrc_index_eq n r) cveq)))) all))
+  (have 'naturalN $ H /\ cv N == C -> cv N ee. nomc $
+    '(mpbird (wceleq1d anr) (anwl hn)))
+  (have 'point $ H /\ cv N == C -> nrc n r F Z C ee. nomc $
+    '(mpbid (wceleq1d (syl (!! nrc_index_eq n r) anr))
+      (mpd naturalN (anwl atN))))
+  '(mpi hC (!! eexda N point)));
+
+theorem nrc_natural_core {n r: nat} (H: wff n r) (F: set n r) (Z C: set)
+    (hZ: $ isset Z $) (hF: $ A. n A. r isset F $)
+    (hBase: $ H -> Z ee. nomc $)
+    (hStep: $ H -> A. n A. r (cv n ee. nomc -> cv r ee. nomc -> F ee. nomc) $)
+    (hC: $ isset C $) (hn: $ H -> C ee. nomc $):
+  $ H -> nrc n r F Z C ee. nomc $ =
+'(!! nrc_natural n r i M A z N hZ hF hBase hStep hC hn);
+
+-- Carrier preservation is independent of the representation of its members.
+-- Only the iteration index ranges over the natural ordinals.
+theorem nr_step_member_rule {n r z: nat} (F: set n r) (U: set) (N A: nat):
+  $ (A. n A. r (cv n ee. nomc -> cv r ee. U -> F ee. U)) ->
+      cv N ee. nomc -> cv A ee. U -> S[N / n] S[A / r] F ee. U $ =
+(focus
+  (have 'previous $ (A. n A. r (cv n ee. nomc -> cv r ee. U -> F ee. U)) ->
+      A. n (cv n ee. nomc -> cv A ee. U -> S[A / r] F ee. U) $
+    '(syl (!! ealeh r
+        (nfal (nfim nfv (nfim nfv (!! nf_wcel r z nfsbs1 nfsv))))
+        (!! aleqd n (imeqd biidd (imeqd (wceleq1d cveq) (wceleq1d sbsq)))))
+      (!! alcom n r)))
+  '(syl (!! ealeh n (nfim nfv (nfim nfv (!! nf_wcel n z nfsbs1 nfsv)))
+      (imeqd (wceleq1d cveq) (imeqd biidd (wceleq1d sbsq)))) previous));
+
+theorem nrc_member_all {n r i M A z: nat} (H: wff n r) (F: set n r) (Z U: set)
+    (hZ: $ isset Z $) (hF: $ A. n A. r isset F $)
+    (hBase: $ H -> Z ee. U $)
+    (hStep: $ H -> A. n A. r (cv n ee. nomc -> cv r ee. U -> F ee. U) $):
+  $ H -> A. M (cv M ee. nomc -> nrc n r F Z (cv M) ee. U) $ =
+(focus
+  (have 'zeroEq $ sbc i nzc (H -> nrc n r F Z (cv i) ee. U) <->
+      (H -> nrc n r F Z nzc ee. U) $
+    '(!! sbceval i nzc_set
+      (imeq2d (wceleq1d (syl (!! nrc_index_eq n r) id)))))
+  (have 'base $ sbc i nzc (H -> nrc n r F Z (cv i) ee. U) $
+    '(mpbir zeroEq (mpbird (a1i (ax_mp wceleq1 (!! nrc_zero n r hZ))) hBase)))
+  (have 'varEq $ [M / i] (H -> nrc n r F Z (cv i) ee. U) <->
+      (H -> nrc n r F Z (cv M) ee. U) $
+    '(!! sbe i (imeq2d (wceleq1d (syl (!! nrc_index_eq n r) cveq)))))
+  (have 'succEq $ sbc i (nsc (cv M)) (H -> nrc n r F Z (cv i) ee. U) <->
+      (H -> nrc n r F Z (nsc (cv M)) ee. U) $
+    '(!! sbceval i nsc_cv_set
+      (imeq2d (wceleq1d (syl (!! nrc_index_eq n r) id)))))
+  (have 'old $ (cv M ee. nomc /\ [M / i] (H -> nrc n r F Z (cv i) ee. U)) /\ H ->
+      nrc n r F Z (cv M) ee. U $
+    '(mpd anr (mpbid (a1i varEq) (syl anr anl))))
+  (have 'memberA $ ((cv M ee. nomc /\ [M / i] (H -> nrc n r F Z (cv i) ee. U)) /\ H) /\
+      cv A == nrc n r F Z (cv M) -> cv A ee. U $
+    '(mpbird (wceleq1d anr) (anwl old)))
+  (have 'value $ ((cv M ee. nomc /\ [M / i] (H -> nrc n r F Z (cv i) ee. U)) /\ H) /\
+      cv A == nrc n r F Z (cv M) ->
+      nrc n r F Z (nsc (cv M)) == S[M / n] S[A / r] F $
+    '(mpd anr (mpd (anwl (syl anl anl))
+      (a1i (!! nrc_successor_core n r hZ hF)))))
+  (have 'stepMember $ ((cv M ee. nomc /\ [M / i] (H -> nrc n r F Z (cv i) ee. U)) /\ H) /\
+      cv A == nrc n r F Z (cv M) -> S[M / n] S[A / r] F ee. U $
+    '(mpd memberA (mpd (anwl (syl anl anl))
+      (syl (!! nr_step_member_rule n r z) (syl hStep (anwl anr))))))
+  (have 'point $ ((cv M ee. nomc /\ [M / i] (H -> nrc n r F Z (cv i) ee. U)) /\ H) /\
+      cv A == nrc n r F Z (cv M) -> nrc n r F Z (nsc (cv M)) ee. U $
+    '(mpbird (wceleq1d value) stepMember))
+  (have 'atSucc $ cv M ee. nomc /\ [M / i] (H -> nrc n r F Z (cv i) ee. U) ->
+      sbc i (nsc (cv M)) (H -> nrc n r F Z (cv i) ee. U) $
+    '(mpbird (a1i succEq)
+      (exp (mpi (!! nrc_set n r) (!! eexda A point)))))
+  (have 'step $ A. M (cv M ee. nomc -> [M / i] (H -> nrc n r F Z (cv i) ee. U) ->
+      sbc i (nsc (cv M)) (H -> nrc n r F Z (cv i) ee. U)) $
+    '(!! ax_gen M (exp atSucc)))
+  '(mpbi (!! ralim1 M)
+    (mpbi (!! aleqi M (imeq2i varEq)) (!! nat_induction i M base step))));
+
+theorem nrc_member {n r i M A z N: nat} (H: wff n r) (F: set n r) (Z C U: set)
+    (hZ: $ isset Z $) (hF: $ A. n A. r isset F $)
+    (hBase: $ H -> Z ee. U $)
+    (hStep: $ H -> A. n A. r (cv n ee. nomc -> cv r ee. U -> F ee. U) $)
+    (hC: $ isset C $) (hn: $ H -> C ee. nomc $):
+  $ H -> nrc n r F Z C ee. U $ =
+(focus
+  (have 'all $ H -> A. M (cv M ee. nomc -> nrc n r F Z (cv M) ee. U) $
+    '(!! nrc_member_all n r i M A z hZ hF hBase hStep))
+  (have 'atN $ H -> cv N ee. nomc -> nrc n r F Z (cv N) ee. U $
+    '(syl (!! eale M (imeqd (wceleq1d cveq)
+      (wceleq1d (syl (!! nrc_index_eq n r) cveq)))) all))
+  (have 'naturalN $ H /\ cv N == C -> cv N ee. nomc $
+    '(mpbird (wceleq1d anr) (anwl hn)))
+  (have 'point $ H /\ cv N == C -> nrc n r F Z C ee. U $
+    '(mpbid (wceleq1d (syl (!! nrc_index_eq n r) anr))
+      (mpd naturalN (anwl atN))))
+  '(mpi hC (!! eexda N point)));
+
+theorem nrc_member_core {n r: nat} (H: wff n r) (F: set n r) (Z C U: set)
+    (hZ: $ isset Z $) (hF: $ A. n A. r isset F $)
+    (hBase: $ H -> Z ee. U $)
+    (hStep: $ H -> A. n A. r (cv n ee. nomc -> cv r ee. U -> F ee. U) $)
+    (hC: $ isset C $) (hn: $ H -> C ee. nomc $):
+  $ H -> nrc n r F Z C ee. U $ =
+'(!! nrc_member n r i M A z N hZ hF hBase hStep hC hn);

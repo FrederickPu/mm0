@@ -22,10 +22,10 @@ if [ "$check_status" -ne 0 ]; then
   echo "FAIL lowering pipeline exit $check_status" | tee -a settheory/build/gate.txt
   fail=1
 fi
-if lake env lean tests/BoolBoundary.lean >settheory/build/bool-boundary.log 2>&1; then
-  echo "ok   Bool data boundary; direct Prop transport retained" | tee -a settheory/build/gate.txt
+if lake env lean tests/UnsupportedDataBoundary.lean >settheory/build/unsupported-data-boundary.log 2>&1; then
+  echo "ok   generic unsupported-data boundary; direct Prop transport retained" | tee -a settheory/build/gate.txt
 else
-  echo "FAIL Bool data boundary (see bool-boundary.log)" | tee -a settheory/build/gate.txt
+  echo "FAIL unsupported-data boundary (see unsupported-data-boundary.log)" | tee -a settheory/build/gate.txt
   fail=1
 fi
 if sh prop-boundary-check.sh >settheory/build/prop-boundary.log 2>&1; then
@@ -34,6 +34,32 @@ else
   echo "FAIL Prop value boundary (see prop-boundary.log)" | tee -a settheory/build/gate.txt
   fail=1
 fi
+if sh semantic-boundary-check.sh recursion >settheory/build/data-rec-boundary.log 2>&1; then
+  echo "ok   generic finite-trace recursion and source equations: MM0-verified" | tee -a settheory/build/gate.txt
+else
+  echo "FAIL data recursion boundary (see data-rec-boundary.log)" | tee -a settheory/build/gate.txt
+  fail=1
+fi
+if sh semantic-boundary-check.sh model >settheory/build/model-boundary.log 2>&1; then
+  echo "ok   conditional source-model field contracts: MM0-verified" | tee -a settheory/build/gate.txt
+else
+  echo "FAIL source-model field boundary (see model-boundary.log)" | tee -a settheory/build/gate.txt
+  fail=1
+fi
+if sh semantic-boundary-check.sh finite >settheory/build/finite-data-boundary.log 2>&1; then
+  echo "ok   source-backed finite data carriers, constructors, and elimination: MM0-verified" | tee -a settheory/build/gate.txt
+else
+  echo "FAIL finite data boundary (see finite-data-boundary.log)" | tee -a settheory/build/gate.txt
+  fail=1
+fi
+for boundary in reflexivity conversion; do
+  if sh semantic-boundary-check.sh "$boundary" >"settheory/build/$boundary-boundary.log" 2>&1; then
+    echo "ok   source $boundary boundary: MM0-verified" | tee -a settheory/build/gate.txt
+  else
+    echo "FAIL source $boundary boundary (see $boundary-boundary.log)" | tee -a settheory/build/gate.txt
+    fail=1
+  fi
+done
 for m in $mods; do
   line=$(awk -v m="$m" '$1 == m ":" { print }' "$log")
   if [ -z "$line" ]; then

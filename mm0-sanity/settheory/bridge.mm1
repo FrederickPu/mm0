@@ -167,6 +167,11 @@ theorem sbsie {x: nat} (a: nat) (A: set x) (B: set) (e: $ x = a -> A == B $): $ 
 --| Class substitution into a schematic predicate: `p` at the class `A` (a set,
 --| when `A` is one).
 local def sbc {y .w: nat} (A: set y) (p: wff y): wff y = $ E. w (cv w == A /\ [w / y] p) $;
+-- Class-valued schema substitution at a represented set argument. This is
+-- substitution in an MM0 expression template, not a replacement encoding for
+-- source function values (which still use con-leche's graph/application API).
+@_ local def sbsc {y: nat} (A: set) (F: set y) {.z .w: nat}: set =
+  $ {z | E. w (cv w == A /\ z e. S[w / y] F)} $;
 theorem sbceqd {y: nat} (G: wff y) (A B: set y) (p: wff y) (h: $ G -> A == B $):
   $ G -> (sbc y A p <-> sbc y B p) $ = '(!! exeqd w @ aneq1d @ syl eqseq2 h);
 theorem sbccv {y: nat} (a: nat) (p: wff y): $ sbc y (cv a) p <-> [a / y] p $ =
@@ -780,6 +785,94 @@ theorem nzc_or_pos_succ (A: set):
 theorem nzc_no_members (A: set): $ ~A ee. nzc $ =
 '(mpbi imfal
   (syl (!! eex a (syl (bi1i nzc_el) anr)) (bi1i (!! df_clel a))));
+theorem nsc_ne_nzc (A: set) (hA: $ isset A $): $ ~nsc A == nzc $ =
+'(mpbi imfal
+  (sylc absurd (a1i nzc_no_members)
+    (mpbid (wceleq2d id)
+      (a1i (mpbir (nsc_mem hA) (orr eqsid))))));
 theorem nzc_pos_not_zero (A: set): $ nzc ee. A -> ~A == nzc $ =
 '(sylib imfal (exp
   (sylc absurd (a1i nzc_no_members) (mpbid (wceleq2d anr) anl))));
+
+-- Class-schema substitution: these are laws of the fixed sbsc expression,
+-- with sethood premises stated explicitly rather than a new function model.
+theorem sbsc_el {y z w: nat} (A: set) (F: set y) (a: nat):
+  $ a e. sbsc y A F <-> E. w (cv w == A /\ a e. S[w / y] F) $ =
+'(!! elabe z (!! exeqd w (aneq2d eleq1)));
+
+theorem sbsc_el_sbc {y z w: nat} (A: set) (F: set y) (a: nat):
+  $ a e. sbsc y A F <-> sbc y A (a e. F) $ =
+'(bitr (!! sbsc_el y z w)
+  (bitr (!! exeqi w (aneq2i elsbs)) (bicom (!! df_sbc_open y w))));
+
+theorem sbsc_cv_full {y z w: nat} (a: nat) (F: set y):
+  $ sbsc y (cv a) F == S[a / y] F $ =
+'(!! eqri z (bitr (!! sbsc_el_sbc y t w)
+  (bitr (!! sbccv y) (bicom elsbs))));
+
+theorem sbsc_cv {y: nat} (a: nat) (F: set y):
+  $ sbsc y (cv a) F == S[a / y] F $ = '(!! sbsc_cv_full y z w);
+
+theorem sbsc_arg_eq {y: nat} (A B: set) (F: set y):
+  $ A == B -> sbsc y A F == sbsc y B F $ = '(!! sbsceqd y id eqsidd);
+
+theorem sbsc_eval {y z w: nat} (A B: set) (F: set y)
+    (hA: $ isset A $) (h: $ cv y == A -> F == B $):
+  $ sbsc y A F == B $ =
+'(!! eqri z (bitr (!! sbsc_el_sbc y t w)
+  (!! sbceval y hA (eleq2d h))));
+
+theorem sbsc_set {y w: nat} (A: set) (F: set y)
+    (hA: $ isset A $) (hF: $ A. y isset F $):
+  $ isset (sbsc y A F) $ =
+(focus
+  (have 'value $ cv w == A -> sbsc y A F == S[w / y] F $
+    '(eqstr3d (syl (!! sbsc_arg_eq y) id) (a1i (!! sbsc_cv y))))
+  '(ax_mp (!! eex w (mpbird (syl isseteq value) (a1i (!! sbsset y hF)))) hA));
+
+theorem sbsc_apply_cv {z y: nat} (t: nat) (F: set y):
+  $ sbsc z (cv t) (S[z / y] F) == S[t / y] F $ =
+'(eqstr (!! sbsc_cv z) (!! sbsco y z));
+
+theorem sbsc_apply_eq {z y: nat} (A: set y) (F: set y) (t: nat):
+  $ cv t == A -> S[t / y] F == sbsc z A (S[z / y] F) $ =
+'(eqstrd (a1i (eqscom (!! sbsc_apply_cv z y))) (syl (!! sbsc_arg_eq z) id));
+
+theorem sbsc_family_equiv_full {x y w z t: nat} (A: set) (F G: set x y)
+    (he: $ A. w (S[w / x] F == S[w / y] G) $):
+  $ sbsc x A F == sbsc y A G $ =
+'(!! eqri z (bitr (!! sbsc_el x t w)
+  (bitr (!! exeqi w (aneqi biid (ax_mp eleq2 (ax_mp (!! eal w) he))))
+    (bicom (!! sbsc_el y t w)))));
+
+theorem sbsc_family_equiv {x y w: nat} (A: set) (F G: set x y)
+    (he: $ A. w (S[w / x] F == S[w / y] G) $):
+  $ sbsc x A F == sbsc y A G $ = '(!! sbsc_family_equiv_full x y w z t he);
+
+theorem sbsc_eval_core {y: nat} (A B: set) (F: set y)
+    (hA: $ isset A $) (h: $ cv y == A -> F == B $):
+  $ sbsc y A F == B $ = '(!! sbsc_eval y z w hA h);
+
+theorem nf_wcel {x z: nat} (A B: set x)
+    (hA: $ FS/ x A $) (hB: $ FS/ x B $):
+  $ F/ x A ee. B $ =
+'(nfx (!! df_clel z) (nfex (nfan (nfeqs nfsv hA) (nfel2 hB))));
+
+-- Membership in the existing conditional class. This is a class operation
+-- law, independent of any host inductive datatype or constructor names.
+theorem ifc_member (p: wff) (X A B: set):
+  $ X ee. ifc p A B <-> ((p /\ X ee. A) \/ (~p /\ X ee. B)) $ =
+(focus
+  (have 'positive $ X ee. ifc p A B /\ p ->
+      ((p /\ X ee. A) \/ (~p /\ X ee. B)) $
+    '(syl orl (iand anr (mpbid (wceleq2d (syl ifpos anr)) anl))))
+  (have 'negative $ X ee. ifc p A B /\ ~p ->
+      ((p /\ X ee. A) \/ (~p /\ X ee. B)) $
+    '(syl orr (iand anr (mpbid (wceleq2d (syl ifneg anr)) anl))))
+  (have 'forward $ X ee. ifc p A B ->
+      ((p /\ X ee. A) \/ (~p /\ X ee. B)) $
+    '(mpi em (eord (exp positive) (exp negative))))
+  (have 'backward $ ((p /\ X ee. A) \/ (~p /\ X ee. B)) -> X ee. ifc p A B $
+    '(eori (mpbird (wceleq2d (syl ifpos anl)) anr)
+      (mpbird (wceleq2d (syl ifneg anl)) anr)))
+  '(ibii forward backward));

@@ -26,6 +26,12 @@ namespace Lower
 
 open Lean
 
+/-- A head beta pass may expose another lambda-headed application. Normalize
+the head completely before dispatching on source expression structure. -/
+partial def headBetaNF (e : Expr) : Expr :=
+  let next := e.headBeta
+  if next == e then e else headBetaNF next
+
 /-- An MM0 expression: a variable or a term applied to arguments. -/
 inductive M where
   | var (n : String)

@@ -109,8 +109,10 @@ but only through a checked correspondence to that value. The agreed direct treat
 `Prop` does not extend to treating `Bool` as `Prop`.
 
 The Bool-as-proposition path and its schema/recursor/decision-proof shortcuts have been
-removed from `Lower/Proof.lean`. Bool-dependent declarations now fail explicitly until
-their source deep interpretation is available. Generic direct-Prop reasoning remains.
+removed from `Lower/Proof.lean`, including the later Bool-specific rejection blacklist.
+Unsupported source types now use the generic representation boundary. The regression suite
+`tests/UnsupportedDataBoundary.lean` covers ordinary Bool, another enum, Option/List data,
+aliases and unused binders/function schemas together. Generic direct-Prop reasoning remains.
 The direct finite-ordinal expression path is not the full deep term interpretation.
 The source's actual built-in Nat interpretation already uses finite ordinals; its represented
 function values and recursor still have to follow `SetModel/Value.lean`. Their existing
@@ -159,7 +161,7 @@ interface, not a decision to erase the deep semantic meaning of propositions.
 path for the supported fragment. `lC` now obtains value-position propositions from the
 actual source `truthVal`, the Prop-universe value from `univZero`, and supported proof
 values from `pt`, through the ordinary definition registry and the exact source instance.
-It validates a proof's proposition before erasure, so unsupported Boolean data cannot
+It validates a proof's proposition before erasure, so unsupported source data cannot
 bypass its boundary by occurring in a proof. `prop-boundary-check.sh` builds MM0 targets
 from these actual production outputs and checks introduction, elimination, typing and
 propositional-equality connections with the existing source proofs. This check is part of
@@ -321,8 +323,17 @@ still the only assumption.
    with zero failures, compiles and verifies. Dependency scheduling emits the required
    Universe closure lemmas without silently dropping any theorem of an explicitly requested
    module. The full gate covers Core and all 17 Derive modules and remains failing.
-   Further blockers include data-valued recursion, the universe-chain representation and
-   `QuotRel`. `LOWER_DEBUG=1` splits subproofs for diagnosis.
+   Constant-result data recursion and conditional source model-field contracts now have
+   checked generic paths (below). Universe, Omega, Natrec, Tg, Univ and LfpFam also lower
+   completely in this conditional slice. Source-backed finite carriers and checked contextual
+   computation now also complete TypeU (40/0) and Sigma (25/0). The latest full scope has
+   250 lowered / 30 failed: Quot 0/15 and LfpTuple 2/15. Remaining blockers are ordinary
+   inductive interpretation (including QuotRel), quantified/higher-order
+   function values, and complete source/model fidelity. No source roots were removed to
+   obtain these counts. The complete gate run verifies the emitted subset against `tg.mm0`
+   (6,198 declarations / 6,069 proofs), and all six semantic boundary certificates pass.
+   `GATE FAIL` remains the correct result because the 30 roots and the general semantic
+   definition-fidelity certificate remain incomplete. `LOWER_DEBUG=1` splits subproofs for diagnosis.
 5. [ ] Bootstrap finite-ordinal arithmetic in MM0, then port the source's actual built-in
    Nat values, `natSuccV`/`natRecV`, their typing and computation laws from `SetModel/Value.lean`.
    Preserve the distinction between ordinal values and represented function graphs. Prove
@@ -330,7 +341,19 @@ still the only assumption.
    provides ordinal-domain groundwork, not the whole deep interpretation. Keep fidelity
    evidence connected to the actual emitted definitions and their uses; isolated Bool/Nat
    correspondence wrappers have been removed rather than retained as unused certification.
-6. [ ] `univChain`, by iterating `ax_groth` along ω.
+6. [ ] Represent the source instance's `univChain` field and its laws through the model-record
+   interface. Iterating `ax_groth` along omega can construct a chain for an explicitly
+   constructed source model; it must not silently replace an arbitrary input instance's
+   chain. Any model specialization must be explicit and checked at the source boundary.
+   The conditional natural-function-field interface is implemented: metadata discovers the
+   supplied source projection and its proof fields; a bound graph parameter and those laws
+   appear explicitly in the target theorem. `Lower/ModelSource.lean` supplies the actual
+   source graph/value producers and application laws, instantiated and kernel-checked by
+   the compiler. First-class values use source lamV rather than the raw graph. Definitions
+   capture graph parameters explicitly, and citations discharge the same caller contract.
+   `tests/ModelBoundary.lean` checks actual source projections/citations, including missing
+   and foreign-contract rejection. This is not a complete represented SetTheory record or
+   a proof of whole-model fidelity; that obligation remains open.
 7. [ ] Rewrite `Derive`'s `omega` calls with explicit `Nat` lemmas, then lower `Omega`,
    `Natrec`, `Tg`, `TypeU`, `Sigma`, `LfpTuple`.
 
@@ -350,6 +373,67 @@ than repeated proofs. It is the MM0 counterpart of con-leche's term-to-set bridg
 - the generic recursor theorem (L2) and its instantiation API.
 The compiler targets this API; each lowered proof step cites one bridge lemma. What lowered
 proofs would repeat at scale goes into the bridge instead.
+
+#### Checked data recursion in the supported source slice
+
+`settheory/recursion.mm1` defines finite graphs/traces for a class-valued step expression
+depending on a natural index and previous value. The selector `nrc` chooses a trace endpoint
+on omega and returns the existing empty-set representation off omega. The proof library
+constructs zero traces, fresh-key extensions and bounded restrictions. After the actual
+source bootstrap, `recursion-nat.mm1` proves trace existence, cross-trace uniqueness,
+zero/successor computation, ordinal trichotomy and guarded result-carrier preservation.
+Existence/typing requires the proved base and step conditions; none of these are new axioms.
+
+The compiler uses this API for data-valued `Nat.rec` with already represented constant V or
+Nat result types and source-backed finite scalar carriers. Schematic function application at
+compound class arguments uses the checked class-substitution operator `sbsc`, not a replacement representation of source
+function values. Schemas also retain pointwise source typing contracts in addition to
+sethood, so natural range evidence is not invented for opaque function parameters.
+
+Source expression dispatch normalizes head beta redexes to stability, rather than relying
+on a fixed number of passes. Source definitions are eta-expanded before their parameters
+are classified, so a function alias cannot be registered as a scalar definition. Neither
+operation uses a datatype/source-name whitelist. Proof-irrelevance normalization of HEq
+validates both supported proposition types and kernel-checks the source certificate;
+heterogeneous data equality still requires the deep type interface.
+
+`Lower/Recursor.lean` recovers structural recursion from actual source equation metadata.
+It accepts only exact predecessor calls with unchanged parameters, builds a primitive
+recursor view at an actual Nat argument, and kernel-checks equality to the source call.
+Argument-wise equation matching preserves the actual parameters even when different calls
+compute to the same value. Constructor-specialized nonrecursive case splits use the same
+checked view; ordinary aliases are not wrapped in artificial recursion. Exposed equation-compiler
+projections may be re-folded only through another kernel-checked equality. Unsupported
+recursion shapes, unresolved equation hypotheses and unrepresented result types are rejected. The CLI
+loads equation environment extensions; no source-definition name table is used.
+
+`tests/DataRecBoundary.lean` checks these production paths, including complete source
+dependencies for `vnat_inj`, `natrec_vnat` and `natrec_empty`. The shared
+`semantic-boundary-check.sh` runner compiles and MM0-verifies its output, and both the full
+gate and integration suite run it. This source-slice recursion support is not the completed
+first-class `natRecV` abstraction tower, generic inductive recursor, or whole-compiler
+fidelity proof. Those obligations remain open.
+
+The finite constant-functor base case in `Lower/Finite.lean` reflects one nonrecursive,
+nonindexed inductive block with instantiated parameters and independent proof fields.
+`Lower/FiniteSource.lean` uses the pinned source tuple-tower/tagged-sum factories and proves
+the carrier-fold equality consumed by production lowering. Constructors retain proof-point
+payloads; typing requires every source proof field. Runtime elimination keeps actual source
+`lamV`/`app`, and finite schema ranges carry explicit typing contracts. The 56-root strict
+`FiniteDataBoundary.lean` suite includes independent user datatypes and source Fib controls.
+This base case does not yet support data fields, recursive/indexed/mutual/nested families,
+or inductive propositions.
+
+Proof conversion can replace a definitionally reflexive equality proof by a kernel-checked
+source `Eq.refl`, validating the original endpoints and instance. More general supported
+equalities may be proved by checked contextual computation of those endpoints. In particular,
+a constant-step natural iteration reduces at a nonzero index only with actual natural and
+nonzero evidence; index/previous-dependent steps retain their dependencies. Finite beta
+reduction requires domain membership, which may be derived for reflected nullary constructors
+but is not invented for arbitrary values. `SourceReflexivityBoundary.lean` and
+`SigmaConversionBoundary.lean` check these paths, their missing-evidence rejections, and both
+complete source Sigma Fib roots. The production and integration gates run all six semantic
+boundary modes: `prop`, `recursion`, `model`, `finite`, `reflexivity`, and `conversion`.
 
 **Principle: lowering level or MM0 API.** Lowering is a program, so repeating an argument per
 instance costs no effort; the question is where each generic argument lives.

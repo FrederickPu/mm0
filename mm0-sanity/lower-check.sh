@@ -19,7 +19,7 @@ if [ "$build_status" -ne 0 ]; then
   cat settheory/build/build.log
   exit 1
 fi
-echo 'import "../bridge.mm1";' > $out
+echo 'import "../recursion.mm1";' > $out
 # one run, so each definition is lowered (and declared) once
 lower_status=0
 lake exe lower mod "$@" >settheory/build/lower.stdout 2>settheory/build/lower.log || lower_status=$?

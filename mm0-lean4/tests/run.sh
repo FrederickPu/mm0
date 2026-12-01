@@ -86,6 +86,11 @@ if command -v "$rs" >/dev/null 2>&1; then
   # con-leche lowered (Plan.md, L3): the modules the compiler handles so far
   MM0_RS="$rs" sh mm0-sanity/lower-check.sh ConLeche.SetTheory.Core ConLeche.SetTheory.Derive.Empty ConLeche.SetTheory.Derive.Pair ConLeche.SetTheory.Derive.Sep ConLeche.SetTheory.Derive.Pt ConLeche.SetTheory.Derive.Graphs
   MM0_RS="$rs" sh mm0-sanity/prop-boundary-check.sh
+  MM0_RS="$rs" sh mm0-sanity/semantic-boundary-check.sh recursion
+  MM0_RS="$rs" sh mm0-sanity/semantic-boundary-check.sh model
+  MM0_RS="$rs" sh mm0-sanity/semantic-boundary-check.sh finite
+  MM0_RS="$rs" sh mm0-sanity/semantic-boundary-check.sh reflexivity
+  MM0_RS="$rs" sh mm0-sanity/semantic-boundary-check.sh conversion
 else
   echo "skipped: settheory library (no mm0-rs; set MM0_RS)"
 fi

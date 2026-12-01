@@ -71,6 +71,11 @@ def propBootstrapRoots : Array Name :=
   #[`ConLeche.SetTheory.pt_mem_truthVal, `ConLeche.SetTheory.of_mem_truthVal,
     `ConLeche.SetTheory.truthVal_mem_univZero]
 
+/-- Generic finite proof conversion uses the actual source beta and tag
+injectivity laws, even when the source theorem body does not cite them. -/
+def finiteProofRoots : Array Name :=
+  #[`ConLeche.SetModel.app_lamV, `ConLeche.SetTheory.Tower.inj_inj]
+
 structure ProofEmission where
   counts : Std.HashMap Name (Nat × Nat) := {}
   modules : Array Name := #[]
@@ -123,12 +128,23 @@ def emitNatBootstrap (env : Environment) : IO (ProofSchedule × ProofEmission) :
   let fragment ← IO.FS.readFile path
   IO.println (fragment.replace "\r" "")
   IO.println ""
+  let recursionPath := path.parent.getD cwd / "recursion-nat.mm1"
+  let recursionFragment ← IO.FS.readFile recursionPath
+  IO.println (recursionFragment.replace "\r" "")
+  IO.println ""
   natPreludeAvailable.set true
   IO.eprintln "ok   Nat proof bootstrap: nat-prelude.mm1 emitted"
-  return (boot,emitted)
+  let (_,complete) := (finiteProofRoots.forM (scheduleProof env)).run boot
+  let emitted ← emitProofs env (complete.order.extract boot.order.size complete.order.size) emitted
+  unless emitted.successful do
+    throw (IO.userError "generic finite proof dependencies failed")
+  return (complete,emitted)
 
-def main (args : List String) : IO UInt32 := do
+unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
+  -- Equation-compiler metadata is stored in persistent environment extensions.
+  -- This is the untrusted compiler entry point, not a trusted proof component.
+  enableInitializersExecution
   let env ← importModules #[{ module := `ConLeche.SetTheory.Derive.Universe },
     { module := `ConLeche.SetTheory.Derive.TypeU },
     { module := `ConLeche.SetTheory.Derive.Choice },
@@ -137,7 +153,9 @@ def main (args : List String) : IO UInt32 := do
     { module := `ConLeche.SetTheory.Derive.LfpTuple },
     { module := `ConLeche.SetTheory.Derive.Quot },
     { module := `ConLeche.SetTheory.Derive.Sigma },
-    { module := `ConLeche.SetModel.Ops }] {}
+    { module := `ConLeche.SetModel.Ops },
+    { module := `Lower.ModelSource },
+    { module := `Lower.FiniteSource }] {} (loadExts := true)
   let mode :: names := args | IO.eprintln "usage: lower (stmt|thm|mod) NAME…"; return 2
   let bootstrap ← if mode == "stmt" || mode == "sch" then
       pure (some ((default : ProofSchedule), (default : ProofEmission)))

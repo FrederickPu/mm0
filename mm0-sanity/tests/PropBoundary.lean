@@ -113,6 +113,21 @@ theorem propApplyValue {V : Type} [SetTheory V] (P : Prop) :
     True ∧ ((∀ Q : Prop, (truthVal Q : V) ∈ˢ univZero) →
       (truthVal P : V) ∈ˢ univZero) := ⟨True.intro,fun h => h P⟩
 
+theorem propChoiceSpec {V : Type} [SetTheory V] (h : ∃ P : Prop, P) :
+    True ∧ Classical.choose h := ⟨True.intro,Classical.choose_spec h⟩
+
+theorem propChoiceApply {V : Type} [SetTheory V] (h : ∃ P : Prop, P) :
+    True ∧ ((∀ Q : Prop, Q → Q) → Classical.choose h) :=
+  ⟨True.intro,fun all => all (Classical.choose h) (Classical.choose_spec h)⟩
+
+theorem propChoiceRepack {V : Type} [SetTheory V] (h : ∃ P : Prop, P) :
+    True ∧ (∃ Q : Prop, Q) := ⟨True.intro,⟨Classical.choose h,Classical.choose_spec h⟩⟩
+
+theorem propChoiceValue {V : Type} [SetTheory V] (h : ∃ P : Prop, P) :
+    True ∧ ((∀ Q : Prop, (truthVal Q : V) ∈ˢ univZero) →
+      (truthVal (Classical.choose h) : V) ∈ˢ univZero) :=
+  ⟨True.intro,fun all => all (Classical.choose h)⟩
+
 end ConLeche.SetTheory
 
 namespace Lower.PropBoundary
@@ -134,6 +149,10 @@ def quantifiedRoots : Array Name := #[`ConLeche.SetTheory.propNestedForall,
   `ConLeche.SetTheory.propExistsElim, `ConLeche.SetTheory.propExistsRepack,
   `ConLeche.SetTheory.propNestedMix, `ConLeche.SetTheory.propNestedValue,
   `ConLeche.SetTheory.propApplyValue]
+
+def choiceRoots : Array Name := #[`ConLeche.SetTheory.propChoiceSpec,
+  `ConLeche.SetTheory.propChoiceApply, `ConLeche.SetTheory.propChoiceRepack,
+  `ConLeche.SetTheory.propChoiceValue]
 
 /-- Inspect the actual generated syntax, distinguishing guarded object-level
 Prop quantifiers from Nat quantifiers or formula-schema parameters. -/
@@ -205,7 +224,9 @@ def checkModelExpressions : MetaM Unit := do
           let foreignMember := mkApp2 otherMem a b
           expectRejected "foreign Mem" "unsupported source SetTheory instance" (lP foreignMember)
           expectRejected "foreign proposition value" "unsupported source SetTheory instance" (lC foreignMember)
-          expectRejected "foreign-domain pt" "unsupported source SetTheory instance" (lC wrongDomainPt)
+          -- The generic value-type boundary rejects the foreign carrier before
+          -- a source operation on that carrier can be interpreted.
+          expectRejected "foreign-domain pt" "unsupported source value type" (lC wrongDomainPt)
           for (label,predicate) in [("IsTGUniverse",tgExpr V otherMem a),
               ("Equinumerous",equinumerous V otherMem a b),
               ("arbitrary IsTGUniverse",tgExpr V relation a),
@@ -341,13 +362,15 @@ def checkExplicitInstance : MetaM Unit := do
               unless (← defRegistry.get).byLean.contains name do
                 throwError "source definition was not registered by ensureDef: {name}"
             unless (← lP P) == .var "P" do throwError "direct Prop became a class"
-            let bad := mkApp2 (mkConst ``Eq.refl [.zero]) (mkConst ``Bool) (mkConst ``Bool.true)
+            let optionNat := mkApp (mkConst ``Option [.zero]) (mkConst ``Nat)
+            let noneValue := mkApp (mkConst ``Option.none [.zero]) (mkConst ``Nat)
+            let bad := mkApp2 (mkConst ``Eq.refl [.succ .zero]) optionNat noneValue
             let rejection ← try
                 let _ ← lC bad
                 pure none
               catch ex => pure (some (← ex.toMessageData.toString))
-            let some message := rejection | throwError "unsupported Bool proof was erased to pt"
-            unless (message.splitOn "Bool").length > 1 do
+            let some message := rejection | throwError "unrepresented-data proof was erased to pt"
+            unless (message.splitOn "unsupported").length > 1 do
               throwError "unexpected rejection of unsupported proof: {message}"
           (go { V, setTheory := some inst, schemas := [(P.fvarId!,"P",none)], cache := ← IO.mkRef {}, aux := ← IO.mkRef #[] }).run' 0
 
@@ -367,7 +390,35 @@ def checkBoundPropValue : MetaM Unit := do
           let guard ← propGuard (cv "boundProp")
           let proof ← withReader (fun c => { c with hyps := c.hyps.push (P.fvarId!,guard) }) (propGuardPf P)
           unless proof.stmt == guard do throwError "recorded proposition guard was not used"
-        (go { V, setTheory := some source, propValues := [(P.fvarId!,"boundProp")], cache := ← IO.mkRef {}, aux := ← IO.mkRef #[] }).run' 0
+         (go { V, setTheory := some source, propValues := [(P.fvarId!,"boundProp")], cache := ← IO.mkRef {}, aux := ← IO.mkRef #[] }).run' 0
+
+/-- The selector is a native choice value, not a truthVal reconstructed from
+its observation. Its typing must disappear when its existential proof does. -/
+def checkChoiceValue : MetaM Unit := do
+  let ci ← getConstInfo `ConLeche.SetTheory.propChoiceSpec
+  forallTelescope ci.type fun xs _ => do
+    let go : PM Unit := introBinders (xs.extract 2 xs.size).toList #[] fun _ => do
+      let selected ← mkAppM ``Classical.choose #[xs[2]!]
+      let C ← lC selected
+      let .app "gch" [.app "ab" [.var p,.app "an" [guard,_]]] := C |
+        throwError "selected Prop lost its native guarded gch: {C}"
+      unless guard == (← propGuard (cv p)) do throwError "selected Prop lost its domain"
+      let _ ← eqv [] (← lP selected) (← propTruth C)
+      let typed ← propGuardPf selected
+      let _ ← eqv [] typed.stmt (← propGuard C)
+      withReader (fun c => { c with hyps := #[] }) do
+        expectRejected "Prop choice without existential evidence" "unknown hypothesis" do
+          return (← propGuardPf selected).stmt
+      for (domain,fragment) in [(mkConst ``Bool,"unsupported choice witness type"),
+          (mkApp (mkConst ``Option [.zero]) (mkConst ``Nat),"unsupported source value type"),
+          (← mkArrow (mkConst ``Nat) (mkConst ``Nat),"unsupported choice witness type")] do
+        let predicate ← withLocalDeclD `unsupportedWitness domain fun x =>
+          mkLambdaFVars #[x] (mkConst ``True)
+        let existsType ← mkAppM ``Exists #[predicate]
+        withLocalDeclD `unsupportedExistence existsType fun h => do
+          let unsupported ← mkAppM ``Classical.choose #[h]
+          expectRejected "unsupported choice witness" fragment (lC unsupported)
+    (go { V := xs[0]!, setTheory := some xs[1]!, cache := ← IO.mkRef {}, aux := ← IO.mkRef #[] }).run' 0
 
 end Lower.PropBoundary
 
@@ -387,11 +438,12 @@ run_cmd do
     liftTermElabM PropBoundary.checkNatInstances
     liftTermElabM PropBoundary.checkOfficialContexts
     liftTermElabM PropBoundary.checkBoundPropValue
+    liftTermElabM PropBoundary.checkChoiceValue
     let mut boot : ProofSchedule := {}
     if emit then
       let (b,_) ← liftIO (emitNatBootstrap env)
       boot := b
-      let (_,plan) := ((PropBoundary.roots ++ PropBoundary.nativeRoots ++ PropBoundary.quantifiedRoots).forM (scheduleProof env)).run boot
+      let (_,plan) := ((PropBoundary.roots ++ PropBoundary.nativeRoots ++ PropBoundary.quantifiedRoots ++ PropBoundary.choiceRoots).forM (scheduleProof env)).run boot
       for n in plan.order.extract boot.order.size plan.order.size do
         match ← liftIO (runThm env n) with
         | .error message => throwError "source dependency {n}: {message}"
@@ -404,6 +456,11 @@ run_cmd do
       if !emit then
         match ← liftIO (runThm env n) with
         | .error message => throwError "quantified proposition theorem {n}: {message}"
+        | .ok _ => pure ()
+    if !emit then
+      for n in PropBoundary.choiceRoots do
+        match ← liftIO (runThm env n) with
+        | .error message => throwError "selected proposition theorem {n}: {message}"
         | .ok _ => pure ()
     for i in [:PropBoundary.roots.size] do
       let n := PropBoundary.roots[i]!
@@ -423,6 +480,7 @@ run_cmd do
     liftIO (IO.println "-- Source model boundary: exact/defeq instances and native relations accepted; 10 model-expression negatives and 12 official-context negatives rejected")
     liftIO (IO.println "-- Nat source boundary: canonical LT/LE/OfNat accepted; custom LT/LE and opaque OfNat rejected; custom OfNat Nat 0 lowers to seven successors")
     liftIO (IO.println s!"-- Prop value quantifiers: {PropBoundary.quantifiedRoots.size} nested forall/exists fixtures; bound values preserved and missing guards rejected")
+    liftIO (IO.println s!"-- Prop choices: {PropBoundary.choiceRoots.size} fixtures; native selected values, property, and existential-derived guards")
   finally
     liftIO (defRegistry.set saved)
     liftIO (defDummyCounter.set savedDummies)
