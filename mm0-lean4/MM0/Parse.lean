@@ -8,7 +8,7 @@ It follows `mm0.md` (lexing, statement grammar, secondary lexing with
 delimiters, the operator-precedence grammar for math strings, coercions,
 type checking, definition checking). Where `mm0.md` leaves a choice to the
 verifier, it follows what `mm0-rs` and `mm0-c` do, because the differential
-tests (`MM0Sanity/Fuzz.lean`) compare verdicts with them:
+tests (`mm0-lean4/Fuzz.lean`) compare verdicts with them:
 
 * notations must be declared before they are used (one pass);
 * sort modifiers must come in the order `pure strict provable free`

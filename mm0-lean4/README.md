@@ -4,8 +4,9 @@ MM0 in Lean 4, with no dependencies, so it can be mainlined: the derivability
 spec, the `.mm0` parser, the generic soundness theorem (Plan.md, M2), and a
 verified checker for `.mmb` proof files (Plan.md's `check_sound`).
 The con-leche half of the [`../Plan.md`](../Plan.md)
-sanity check is a separate package, [`../mm0-sanity`](../mm0-sanity), which
-requires this one and con-leche.
+sanity check and compiler live in a separate package, [`../con-leche`](../con-leche)
+(`mm0-con-leche`), which requires this one and the pinned con-leche dependency.
+Its library targets are `Semantic` and `Compiler`; `lake exe lower` runs `Compiler.Main`.
 
 | Path | What |
 |---|---|

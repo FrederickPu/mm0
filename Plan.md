@@ -1,21 +1,31 @@
-# Plan: con-leche's consistency, lowered to set theory in MM0
+# Plan: con-leche's main theorem, lowered to set theory in MM0
 
 ## Goal
 
-Verify con-leche's consistency (https://github.com/leanprover/con-leche) in Metamath Zero (MM0),
+Prove the main statement already proved by the pinned con-leche project
+(https://github.com/leanprover/con-leche), in Metamath Zero (MM0),
 as a theorem of **first-order set theory**: set.mm's ZFC plus Grothendieck universes, nothing
 else. The theorem is con-leche's own main theorem, with con-leche's own Lean proof, lowered to
 set.mm proofs by a compiler.
 
+The concrete final source target is **`ConLeche.main_no_False`**, the statement highlighted
+in the pinned upstream README, from `ConLeche/MainTheorem.lean` (lines 55–58 at revision
+`bc6676101c488e21ce71a317b33905534d497e14`). Given `V` and its `SetTheory` instance, a
+modeled successful run on a file, that file's bytes in the filesystem snapshot, and the
+syntactic predicate `jsonWithTheoremFalse` on those bytes, it derives `False`: such a file
+cannot be accepted. Preserve the source statement's hypotheses, quantifiers, and conclusion.
+The stronger model-existence result used by its proof is supporting material, not a reason
+to replace the final goal by a stronger soundness theorem of our choosing.
+
 ```
 con-leche (Lean definitions + Lean proofs)
-   │ definitions ──(written by hand, audited)──> the statement layer: lean_conleche.mm0
-   │ proofs ───────(compiled, untrusted)──────> set.mm proofs           lean_conleche.mmb
+   │ definitions ──(lowered or written, manually vetted)──> con-leche/main_no_False.mm0
+   │ proofs ───────(compiled, untrusted)────────────────> con-leche/main_no_False.mmb
    ▼
 MM0 checks the .mmb against the .mm0, over set.mm's axioms
 ```
 
-Trusted: set.mm's axioms (plus `ax-groth`), the hand-written statement layer, and an MM0
+Trusted: set.mm's axioms (plus `ax-groth`), the manually reviewed statement layer, and an MM0
 verifier (mm0-c, or the verified checker in `mm0-lean4/MM0/Check.lean`). Untrusted: the compiler.
 MM0 rejects invalid proofs. A valid proof of a mistranslated statement is a separate risk:
 definition and statement fidelity must connect the emitted objects to con-leche's semantics.
@@ -31,8 +41,8 @@ definition and statement fidelity must connect the emitted objects to con-leche'
    `piV`/`lamV`, least fixpoints). This is what Lean's types and terms are interpreted into.
 3. **The statement layer** (the trusted `.mm0`). con-leche's main theorem stated over set theory:
    Lean's data (`Name`, `Level`, `Expr`, `Decl`, …) as sets, the checker's relation (`Checks`),
-   and the conclusion (no accepted list of declarations proves `False`). Written by hand so it
-   can be audited, kept as small as possible.
+   and the conclusion (no accepted list of declarations proves `False`). Lowering may produce
+   the first draft, but the target is cleaned up, made human-readable, and manually vetted.
 4. **The compiler** (untrusted). Reads Lean kernel declarations (exported with `lean4export`,
    which ships with the toolchain) and emits, for each declaration, its set-theoretic
    interpretation as an MM0 definition and a set.mm proof that the value's interpretation is a
@@ -42,6 +52,43 @@ definition and statement fidelity must connect the emitted objects to con-leche'
 5. **Closing the loop.** Run the compiler on con-leche (and the Lean core declarations it
    uses). This gives a set.mm proof of the interpretation of con-leche's main theorem. Then prove
    in MM0 that this interpretation is the hand-written statement of step 3.
+
+The local package is `con-leche/` (Lake package `mm0-con-leche`), with library targets
+`Semantic` and `Compiler`; the executable remains `lower`, rooted at `Compiler.Main`.
+The upstream dependency remains `con-leche`, pinned to its source revision. Mathematical
+semantic specifications/proofs and source/body fidelity checks live only in `Semantic`.
+`Compiler` performs actual lowering; metadata may reference shared source constructor
+definitions, but semantic sanity checks run independently. The lowerer neither invokes the
+recursion semantic checker at bootstrap nor performs source-model correspondence audits while emitting.
+
+### Fixed human-reviewed target and untrusted proof search
+
+The final acceptance target is **`con-leche/main_no_False.mm0`**, containing the definitions,
+foundational assumptions, and the exact translated `ConLeche.main_no_False` statement. A human must be
+able to read that file and understand what is being proved without consulting the compiler
+or the original Lean declarations to discover its meaning. Initial generation through
+lowering is allowed; opaque generated identifiers and hidden interpretation choices must
+be resolved during manual review before the target is frozen.
+The filename names the source theorem directly; the pinned source statement determines
+what must be proved.
+
+`Semantic` develops and checks the set-theoretic interpretation underlying that target.
+A Lean model of MM0 alone establishes a soundness direction, not that every required
+con-leche result is derivable in MM0. The relevant definitions and interpretation laws
+also need actual MM0 proofs, culminating in the main theorem prescribed by the target.
+
+After the target and interface are settled, the definitive gate is MM0 verification of
+`con-leche/main_no_False.mmb` against **that fixed `con-leche/main_no_False.mm0`**. The goal is hard-coded
+in the target file itself; there is no independent source-goal manifest or separate
+statement-matching mechanism. Compiler changes and unsupervised agent proof-search or
+optimization may change how the proof is obtained, never what the fixed target requires.
+Changes to the reviewed target need human review; compiler changes do not affect soundness
+when their proof file verifies against it.
+
+This is the intended end-state, not the current completion status. `tg.mm0` and the existing
+lowering/semantic boundary gates are development groundwork. The complete human-reviewed
+`con-leche/main_no_False.mm0` and its proof are not yet present. Completing that semantic foundation
+takes priority over treating source-coverage improvements as a proof of the final main statement.
 
 ### Binding rule: use con-leche's deep embedding throughout
 
@@ -109,7 +156,7 @@ but only through a checked correspondence to that value. The agreed direct treat
 `Prop` does not extend to treating `Bool` as `Prop`.
 
 The Bool-as-proposition path and its schema/recursor/decision-proof shortcuts have been
-removed from `Lower/Proof.lean`, including the later Bool-specific rejection blacklist.
+removed from `Compiler/Proof.lean`, including the later Bool-specific rejection blacklist.
 Unsupported source types now use the generic representation boundary. The regression suite
 `tests/UnsupportedDataBoundary.lean` covers ordinary Bool, another enum, Option/List data,
 aliases and unused binders/function schemas together. Generic direct-Prop reasoning remains.
@@ -117,9 +164,12 @@ The direct finite-ordinal expression path is not the full deep term interpretati
 The source's actual built-in Nat interpretation already uses finite ordinals; its represented
 function values and recursor still have to follow `SetModel/Value.lean`. Their existing
 Lean correspondence lemmas and checked MM0 laws are useful groundwork, but do not by
-themselves certify the full deep translation. The next foundational priority is the generic
-inductive interpretation and its fidelity obligations; extend that interface instead of
-adding more type-specific semantic shortcuts.
+themselves certify the full deep translation. The finite-trace operation has a checked
+source correspondence and an independent check of its actual MM1 bodies in `Semantic`
+(details below). These checks do not enforce a production V-recursion certificate or certify
+general term translation, represented function schemas, or every result type. The next
+foundational priority is the generic inductive interpretation and its fidelity obligations;
+extend that interface instead of adding more type-specific semantic shortcuts.
 
 The orchestrator owns definition/representation changes and their fidelity review. Proof
 workers may lower proofs and add checked generic proof lemmas against that interface; they
@@ -214,7 +264,7 @@ Built so far (all in `mm0-lean4/`, no dependencies, mainlinable):
   the intended semantics.
 - **Tools**: `mm0-lean check`, `dump`, `lean` (an `.mm0` as a Lean `Env`), `verify`,
   `leanproof` (a kernel-checked `Env.Proof`), `genmm0` (an `.mm0` from an `.mm1` and its `.mmb`).
-- **con-leche** pinned as a dependency of `mm0-sanity/` (`bc66761`), the source of the Lean
+- **con-leche** pinned as a dependency of `con-leche/` (`bc66761`), the source of the Lean
   declarations to export.
 
 ## Milestones
@@ -223,15 +273,15 @@ Built so far (all in `mm0-lean4/`, no dependencies, mainlinable):
 - [x] Tarski–Grothendieck chosen over con-leche's exact ω-chain: it is set.mm's standard, and it
       puts a universe above the chain, so con-leche's `∀ V [SetTheory V]` theorems apply to a set
       `V` inside MM0 with no compiler special case. Slightly stronger than con-leche's assumption.
-- [x] `mm0-sanity/settheory/tg.mm0`: imports `examples/set.mm0` (ZFC) and adds definitions
+- [x] `con-leche/settheory/tg.mm0`: imports `examples/set.mm0` (ZFC) and adds definitions
       (subset, Kuratowski pair, equinumerous by a set of pairs, Grothendieck universe as in
       con-leche's `IsTGUniverse`) and one axiom, `ax_groth`. Accepted by our parser and mm0-rs.
-- [x] Its model (`mm0-sanity/MM0Sanity/TGModel.lean`, `model_of`, standard axioms only): in any
+- [x] Its model (`con-leche/Semantic/TGModel.lean`, `model_of`, standard axioms only): in any
       `TG` structure (ZFC with every set in a Grothendieck universe). The ZFC part is reused from
       `SetModel.model_of` through the new generic API `mm0-lean4/MM0/Extend.lean`
       (`Model.Of.transfer`: models agreeing on an environment's terms; `Model.Of.append`: add the
       new declarations). Only the 6 definitions and `ax_groth` are checked.
-- [x] The assumption in con-leche's own terms (`mm0-sanity/MM0Sanity/TGTheory.lean`):
+- [x] The assumption in con-leche's own terms (`con-leche/Semantic/TGTheory.lean`):
       `TGTheory V` is con-leche's `ConLeche.SetTheory V`, field for field, plus `groth` (every set
       is a member of a set satisfying con-leche's `IsTGUniverse`). `TGTheory.toTG` derives the
       ZFC axioms in `set.mm0`'s form (replacement and separation from con-leche's `image`/`sep`,
@@ -242,8 +292,8 @@ Built so far (all in `mm0-lean4/`, no dependencies, mainlinable):
 
 ### L1: Export and census
 - [x] Export the Fragment's `model_exists` and `no_false_constant` with their dependencies
-      (`lake env leanexport`, 80 MB, 9 s); census tool `mm0-sanity/Census.lean`, report in
-      `mm0-sanity/census/`.
+      (`lake env leanexport`, 80 MB, 9 s); census tool `con-leche/Census.lean`, report in
+      `con-leche/census/`.
 - [x] Census results:
       - 6,656 declarations: 2,388 in `Fragment.*`, 4,268 from Lean core (mostly `List`, `Nat`,
         `Eq` lemmas). 3,753 are universe-polymorphic, almost all from core.
@@ -341,15 +391,26 @@ still the only assumption.
    provides ordinal-domain groundwork, not the whole deep interpretation. Keep fidelity
    evidence connected to the actual emitted definitions and their uses; isolated Bool/Nat
    correspondence wrappers have been removed rather than retained as unused certification.
+   `Semantic/RecursionSource.lean` proves finite-trace existence/endpoint uniqueness and
+   equality with source `natrec` on all inputs, including the source empty default outside
+   omega. It composes with the genuine `natRecV_app` tower law under its original motive,
+   base, step, and index membership premises. Generic injective value encodings also have
+   source-side recursion/tower correspondence theorems, including the native Nat encoding
+   by `vnat`; these mathematical results are not preprocessing passes in the compiler.
+   `Semantic/RecursionFidelity.lean` independently checks the four actual MM1 bodies/telescopes;
+   the separate regression checks the source correspondence theorems. These checks are
+   not invoked by the compiler. The remaining work includes compositional denotation of class
+   schemas, the native Nat/finite-result term encodings, and the full represented function interface.
 6. [ ] Represent the source instance's `univChain` field and its laws through the model-record
    interface. Iterating `ax_groth` along omega can construct a chain for an explicitly
    constructed source model; it must not silently replace an arbitrary input instance's
    chain. Any model specialization must be explicit and checked at the source boundary.
    The conditional natural-function-field interface is implemented: metadata discovers the
    supplied source projection and its proof fields; a bound graph parameter and those laws
-   appear explicitly in the target theorem. `Lower/ModelSource.lean` supplies the actual
-   source graph/value producers and application laws, instantiated and kernel-checked by
-   the compiler. First-class values use source lamV rather than the raw graph. Definitions
+   appear explicitly in the target theorem. `Semantic/ModelSource.lean` supplies shared
+   source graph/value producers and proves their application laws. Compiler metadata may
+   reference these definitions; their semantic sanity checks run independently in `Semantic`.
+   First-class values use source lamV rather than the raw graph. Definitions
    capture graph parameters explicitly, and citations discharge the same caller contract.
    `tests/ModelBoundary.lean` checks actual source projections/citations, including missing
    and foreign-contract rejection. This is not a complete represented SetTheory record or
@@ -384,6 +445,27 @@ source bootstrap, `recursion-nat.mm1` proves trace existence, cross-trace unique
 zero/successor computation, ordinal trichotomy and guarded result-carrier preservation.
 Existence/typing requires the proved base and step conditions; none of these are new axioms.
 
+`Semantic/RecursionSource.lean` defines the source meaning of precisely these finite traces,
+with their actual left-associated conjunctions and substitutions. Its proofs construct
+the graph of the exact source `Tower.natFibre` lift of an iteration, prove endpoint
+uniqueness, and identify the selector with source `natrec` for a curried represented step.
+That equality also holds outside omega, where both definitions return `empty`. Composing
+with source `SetModel.natRecV_app` retains all four genuine typing premises; the motive,
+base and step contracts are not assumed away.
+
+`Semantic/RecursionFidelity.lean` independently reads and checks the actual
+`nrval`/`nrfun`/`nrtrace`/`nrc` telescopes and explicit-prefix bodies. It interprets the bodies
+in the current `TGTheory` carrier convention (`V : Type`), checking instantiated `kp_iff` views
+for native pair predicates and kernel-checking equality with the source factories. The separate
+regression instantiates the V-valued and encoded-Nat recursion correspondence theorems;
+production lowering does not invoke these semantic audits. The source mathematical theorems
+remain universe-polymorphic, and the semantic library imports no compiler modules.
+`tests/RecursionFidelity.lean` runs through the definition gate and integration suite and
+rejects seven changed-definition cases, including swapped schema binders, pair coordinates,
+step substitution and the off-domain default. This local operation check still assumes the
+primitive/class interface; it is not the missing general compositional denotation theorem
+for all emitted class schemas and native data encodings. The definition gate remains red.
+
 The compiler uses this API for data-valued `Nat.rec` with already represented constant V or
 Nat result types and source-backed finite scalar carriers. Schematic function application at
 compound class arguments uses the checked class-substitution operator `sbsc`, not a replacement representation of source
@@ -397,7 +479,7 @@ operation uses a datatype/source-name whitelist. Proof-irrelevance normalization
 validates both supported proposition types and kernel-checks the source certificate;
 heterogeneous data equality still requires the deep type interface.
 
-`Lower/Recursor.lean` recovers structural recursion from actual source equation metadata.
+`Compiler/Recursor.lean` recovers structural recursion from actual source equation metadata.
 It accepts only exact predecessor calls with unchanged parameters, builds a primitive
 recursor view at an actual Nat argument, and kernel-checks equality to the source call.
 Argument-wise equation matching preserves the actual parameters even when different calls
@@ -414,10 +496,11 @@ gate and integration suite run it. This source-slice recursion support is not th
 first-class `natRecV` abstraction tower, generic inductive recursor, or whole-compiler
 fidelity proof. Those obligations remain open.
 
-The finite constant-functor base case in `Lower/Finite.lean` reflects one nonrecursive,
+The finite constant-functor base case in `Compiler/Finite.lean` reflects one nonrecursive,
 nonindexed inductive block with instantiated parameters and independent proof fields.
-`Lower/FiniteSource.lean` uses the pinned source tuple-tower/tagged-sum factories and proves
-the carrier-fold equality consumed by production lowering. Constructors retain proof-point
+`Semantic/FiniteSource.lean` uses the pinned source tuple-tower/tagged-sum factories and proves
+the carrier-fold equality in the independent semantic library. Compiler metadata may reference
+the shared source constructor definitions. Constructors retain proof-point
 payloads; typing requires every source proof field. Runtime elimination keeps actual source
 `lamV`/`app`, and finite schema ranges carry explicit typing contracts. The 56-root strict
 `FiniteDataBoundary.lean` suite includes independent user datatypes and source Fib controls.
@@ -450,8 +533,9 @@ instance costs no effort; the question is where each generic argument lives.
   instances.
 
 ### L2s: Sanity check of the initial model, in Lean
-Before any proof is lowered, check in Lean that the MM0 environment we lower into is sound and
-means what con-leche means.
+Independently of compiler execution, check in `Semantic` that the MM0 environment we lower
+into is sound and means what con-leche means. These remain required fidelity obligations
+for the full gate, rather than checks inserted into the lowerer.
 The only axioms are set theory's (set.mm's ZFC and `ax-groth`). Everything else added to the
 environment is a definition (the semantic library, the statement layer) or a theorem with an
 MM0 proof (the hand-ported parts), so soundness is checked once, for the axioms.
@@ -525,7 +609,7 @@ theorem of the proof file. So modularization is about the proof side:
   slow on heavily shared terms, that is when the backlog's streaming checker is needed.
 
 ### L3: The compiler, core fragment
-- [x] First slice, `mm0-sanity/Lower` (`lake exe lower`), checked by `lower-check.sh` and
+- [x] First slice, `con-leche/Compiler` (`lake exe lower`), checked by `lower-check.sh` and
       `tests/run.sh`: con-leche's `SetTheory`-level theorems. `V`-terms lower to classes (`cv x`,
       the bridge's `upc`/`unc`/`pwc`, `gch {x | p}` for `Classical.choose`; con-leche's
        first-order definitions become local MM0 definitions). Proofs lower in deduction form `G -> P`: hypotheses as
@@ -567,7 +651,7 @@ theorem of the proof file. So modularization is about the proof side:
 - [ ] Check the resulting `.mmb` with mm0-c and with `mm0-lean verify`.
 
 ### L6: Full con-leche
-- [ ] The same for `ConLeche.MainTheorem` (`no_proof_of_False`): literals, projections,
+- [ ] The same for `ConLeche.main_no_False` in `ConLeche/MainTheorem.lean`: literals, projections,
       structure eta, nested inductives, the checker's own data structures.
 
 ## Open questions
@@ -588,9 +672,9 @@ theorem of the proof file. So modularization is about the proof side:
 The previous plan wrote Lean's typing rules as an MM0 theory **T** (`examples/lean.mm1`), and
 checked it against con-leche: (S) sound for con-leche's set model, (A) adequate for its checker.
 Lowering to set theory makes T unnecessary: there are no new axioms, so there is nothing to
-prove sound. What was built for it stays in `mm0-sanity/`: `T/lean.mm0` (generated by
+prove sound. What was built for it stays in `con-leche/`: `T/lean.mm0` (generated by
 `mm0-lean genmm0`, checked by our parser, mm0-rs and mm0-c), `T/lean.mmb`, and
-`MM0Sanity/T.lean`. A T-based design could be revisited if the compiler's proofs turn out too
+`Semantic/T.lean`. A T-based design could be revisited if the compiler's proofs turn out too
 large.
 
 ## Backlog

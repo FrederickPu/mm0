@@ -46,51 +46,52 @@ if ! mm0lean leanproof examples/set.mm0 mm0-lean4/tests/mmb/set.mmb setEnv MM0Ex
   echo "  mm0-lean leanproof examples/set.mm0 mm0-lean4/tests/mmb/set.mmb setEnv MM0Examples.SetEnv setProved > mm0-lean4/MM0Examples/SetProof.lean"
   gen_ok=0
 fi
-# T, the theory of the con-leche sanity check (mm0-sanity/T)
+# T, the theory of the con-leche sanity check (con-leche/T)
 tmm0=$(mktemp)
-{ sed -n '1,6p' mm0-sanity/T/lean.mm0; mm0lean genmm0 examples/lean.mm1 mm0-sanity/T/lean.mmb; } > "$tmm0"
-if ! cmp -s "$tmm0" mm0-sanity/T/lean.mm0; then
-  echo "FAIL mm0-sanity/T/lean.mm0 is out of date: regenerate with mm0-lean genmm0 (see its header)"
+{ sed -n '1,6p' con-leche/T/lean.mm0; mm0lean genmm0 examples/lean.mm1 con-leche/T/lean.mmb; } > "$tmm0"
+if ! cmp -s "$tmm0" con-leche/T/lean.mm0; then
+  echo "FAIL con-leche/T/lean.mm0 is out of date: regenerate with mm0-lean genmm0 (see its header)"
   gen_ok=0
 fi
-if ! mm0lean lean mm0-sanity/T/lean.mm0 T | cmp -s - mm0-sanity/MM0Sanity/T.lean; then
-  echo "FAIL mm0-sanity/MM0Sanity/T.lean is out of date: regenerate with"
-  echo "  mm0-lean lean mm0-sanity/T/lean.mm0 T > mm0-sanity/MM0Sanity/T.lean"
+if ! mm0lean lean con-leche/T/lean.mm0 T | cmp -s - con-leche/Semantic/T.lean; then
+  echo "FAIL con-leche/Semantic/T.lean is out of date: regenerate with"
+  echo "  mm0-lean lean con-leche/T/lean.mm0 T > con-leche/Semantic/T.lean"
   gen_ok=0
 fi
-if ! mm0lean lean mm0-sanity/settheory/tg.mm0 tgEnv | cmp -s - mm0-sanity/MM0Sanity/TGEnv.lean; then
-  echo "FAIL mm0-sanity/MM0Sanity/TGEnv.lean is out of date: regenerate with"
-  echo "  mm0-lean lean mm0-sanity/settheory/tg.mm0 tgEnv > mm0-sanity/MM0Sanity/TGEnv.lean"
+if ! mm0lean lean con-leche/settheory/tg.mm0 tgEnv | cmp -s - con-leche/Semantic/TGEnv.lean; then
+  echo "FAIL con-leche/Semantic/TGEnv.lean is out of date: regenerate with"
+  echo "  mm0-lean lean con-leche/settheory/tg.mm0 tgEnv > con-leche/Semantic/TGEnv.lean"
   gen_ok=0
 fi
-if ! sh mm0-sanity/settheory/gen-zfbase.sh | cmp -s - mm0-sanity/settheory/zfbase.mm1; then
-  echo "FAIL mm0-sanity/settheory/zfbase.mm1 is out of date: regenerate with"
-  echo "  sh mm0-sanity/settheory/gen-zfbase.sh > mm0-sanity/settheory/zfbase.mm1"
+if ! sh con-leche/settheory/gen-zfbase.sh | cmp -s - con-leche/settheory/zfbase.mm1; then
+  echo "FAIL con-leche/settheory/zfbase.mm1 is out of date: regenerate with"
+  echo "  sh con-leche/settheory/gen-zfbase.sh > con-leche/settheory/zfbase.mm1"
   gen_ok=0
 fi
 [ $gen_ok = 1 ] || exit 1
 echo "generated files: ok"
 
 mm0lean verify examples/set.mm0 mm0-lean4/tests/mmb/set.mmb
-mm0lean verify mm0-sanity/T/lean.mm0 mm0-sanity/T/lean.mmb
+mm0lean verify con-leche/T/lean.mm0 con-leche/T/lean.mmb
 
 # The set-theory library: MM1 sources compiled by mm0-rs (the .mmb files are
 # build artifacts, not checked in), verified against the trusted tg.mm0.
 rs=${MM0_RS:-mm0-rs}; c=${MM0_C:-mm0-c}
 if command -v "$rs" >/dev/null 2>&1; then
-  mkdir -p mm0-sanity/settheory/build
+  mkdir -p con-leche/settheory/build
   for f in zfbase fields recursors bridge; do
-    "$rs" compile mm0-sanity/settheory/$f.mm1 mm0-sanity/settheory/build/$f.mmb >/dev/null
-    mm0lean verify mm0-sanity/settheory/tg.mm0 mm0-sanity/settheory/build/$f.mmb
+    "$rs" compile con-leche/settheory/$f.mm1 con-leche/settheory/build/$f.mmb >/dev/null
+    mm0lean verify con-leche/settheory/tg.mm0 con-leche/settheory/build/$f.mmb
   done
   # con-leche lowered (Plan.md, L3): the modules the compiler handles so far
-  MM0_RS="$rs" sh mm0-sanity/lower-check.sh ConLeche.SetTheory.Core ConLeche.SetTheory.Derive.Empty ConLeche.SetTheory.Derive.Pair ConLeche.SetTheory.Derive.Sep ConLeche.SetTheory.Derive.Pt ConLeche.SetTheory.Derive.Graphs
-  MM0_RS="$rs" sh mm0-sanity/prop-boundary-check.sh
-  MM0_RS="$rs" sh mm0-sanity/semantic-boundary-check.sh recursion
-  MM0_RS="$rs" sh mm0-sanity/semantic-boundary-check.sh model
-  MM0_RS="$rs" sh mm0-sanity/semantic-boundary-check.sh finite
-  MM0_RS="$rs" sh mm0-sanity/semantic-boundary-check.sh reflexivity
-  MM0_RS="$rs" sh mm0-sanity/semantic-boundary-check.sh conversion
+  MM0_RS="$rs" sh con-leche/lower-check.sh ConLeche.SetTheory.Core ConLeche.SetTheory.Derive.Empty ConLeche.SetTheory.Derive.Pair ConLeche.SetTheory.Derive.Sep ConLeche.SetTheory.Derive.Pt ConLeche.SetTheory.Derive.Graphs
+  MM0_RS="$rs" sh con-leche/prop-boundary-check.sh
+  MM0_RS="$rs" sh con-leche/semantic-boundary-check.sh recursion
+  MM0_RS="$rs" sh con-leche/semantic-boundary-check.sh model
+  MM0_RS="$rs" sh con-leche/semantic-boundary-check.sh finite
+  MM0_RS="$rs" sh con-leche/semantic-boundary-check.sh reflexivity
+  MM0_RS="$rs" sh con-leche/semantic-boundary-check.sh conversion
+  (cd "$root/con-leche" && lake env lean tests/RecursionFidelity.lean)
 else
   echo "skipped: settheory library (no mm0-rs; set MM0_RS)"
 fi
